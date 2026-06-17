@@ -37,10 +37,10 @@ defineProps({
   padding: 12px 16px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
   transition: all var(--transition-fast);
   min-width: 0;
 }
+.metric-card > * + * { margin-top: 6px; }
 .metric-card:hover {
   border-color: var(--border-glow);
   box-shadow: var(--shadow-glow);
@@ -54,8 +54,8 @@ defineProps({
 .metric-header {
   display: flex;
   align-items: center;
-  gap: 6px;
 }
+.metric-header > * + * { margin-left: 6px; }
 .metric-icon { font-size: 18px; }
 .metric-label {
   font-size: 14px;
@@ -67,8 +67,8 @@ defineProps({
 .metric-body {
   display: flex;
   align-items: baseline;
-  gap: 6px;
 }
+.metric-body > * + * { margin-left: 6px; }
 .metric-value {
   font-family: var(--font-digital);
   font-weight: bold;
@@ -85,9 +85,9 @@ defineProps({
 .metric-trend {
   display: flex;
   align-items: center;
-  gap: 4px;
   font-size: 12px;
 }
+.metric-trend > * + * { margin-left: 4px; }
 .trend-arrow.up { color: var(--color-red); }
 .trend-arrow.down { color: var(--color-green); }
 .trend-value { color: var(--text-secondary); }

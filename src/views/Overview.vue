@@ -293,39 +293,41 @@ const envData = computed(() => {
 .left-col, .right-col {
   display: flex;
   flex-direction: column;
-  gap: 10px;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden;
 }
+.left-col > * + *,
+.right-col > * + * { margin-top: 8px; }
 .center-col {
   display: flex;
   flex-direction: column;
-  gap: 10px;
   min-height: 0;
+  overflow: hidden;
 }
+.center-col > * + * { margin-top: 8px; }
 
 /* 顶部状态栏 */
 .status-bar {
   display: flex;
   align-items: center;
-  gap: 20px;
   padding: 8px 16px;
   background: var(--bg-panel);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   flex-shrink: 0;
 }
+.status-bar > * + * { margin-left: 20px; }
 .quick-stats {
   display: flex;
-  gap: 16px;
   margin-left: 20px;
 }
+.quick-stats > * + * { margin-left: 16px; }
 .qs-item {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
 }
+.qs-item > * + * { margin-top: 2px; }
 .qs-label {
   font-size: 13px;
   color: var(--text-muted);
@@ -344,8 +346,8 @@ const envData = computed(() => {
 .ups-summary {
   display: flex;
   flex-direction: column;
-  gap: 4px;
 }
+.ups-summary > * + * { margin-top: 4px; }
 .ups-status-row {
   display: flex;
   justify-content: space-between;
@@ -358,13 +360,13 @@ const envData = computed(() => {
 .env-overview {
   display: flex;
   flex-direction: column;
-  gap: 4px;
 }
+.env-overview > * + * { margin-top: 4px; }
 .env-row {
   display: flex;
-  gap: 16px;
   margin-bottom: 8px;
 }
+.env-row > * + * { margin-left: 16px; }
 .env-row > * {
   flex: 1;
 }
@@ -378,16 +380,19 @@ const envData = computed(() => {
 /* Loading */
 .loading-overlay {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
   z-index: 100;
   background: rgba(8, 13, 24, 0.8);
   color: var(--text-secondary);
 }
+.loading-overlay > * + * { margin-top: 12px; }
 .loading-spinner {
   width: 40px;
   height: 40px;

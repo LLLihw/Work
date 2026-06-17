@@ -98,16 +98,23 @@ function getIcon(type) {
   aspect-ratio: 600 / 280;
   min-height: 200px;
   max-height: 320px;
+  height: 280px; /* Chrome <88 aspect-ratio fallback */
 }
 .floor-bg {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   width: 100%;
   height: 100%;
 }
 .area-cards {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 12px;
@@ -121,19 +128,21 @@ function getIcon(type) {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 10px;
   transition: all var(--transition-fast);
   backdrop-filter: blur(5px);
   position: relative;
+  /* backdrop-filter 不支持时的兜底（Android Chrome 80） */
+  background: rgba(8, 28, 55, 0.75);
 }
+.area-card > * + * { margin-top: 10px; }
 .area-card:hover {
   transform: translateY(-2px);
 }
 .area-header {
   display: flex;
   align-items: center;
-  gap: 8px;
 }
+.area-header > * + * { margin-left: 8px; }
 .area-icon { font-size: 18px; }
 .area-name {
   flex: 1;
@@ -143,13 +152,13 @@ function getIcon(type) {
 }
 .area-metrics {
   display: flex;
-  gap: 14px;
 }
+.area-metrics > * + * { margin-left: 14px; }
 .area-metric {
   display: flex;
   flex-direction: column;
-  gap: 3px;
 }
+.area-metric > * + * { margin-top: 3px; }
 .am-label {
   font-size: 12px;
   color: var(--text-muted);

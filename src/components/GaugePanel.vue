@@ -80,8 +80,8 @@ const fontSize = computed(() => props.size * 0.18)
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
 }
+.gauge-panel > * + * { margin-top: 4px; }
 .gauge-label {
   font-size: 14px;
   color: var(--text-secondary);

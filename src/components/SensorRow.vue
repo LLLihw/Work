@@ -35,13 +35,13 @@ defineProps({
 .sensor-row {
   display: flex;
   align-items: center;
-  gap: 8px;
   padding: 6px 8px;
   border-radius: var(--radius-sm);
   background: rgba(255, 255, 255, 0.015);
   border-left: 3px solid transparent;
   transition: background var(--transition-fast);
 }
+.sensor-row > * + * { margin-left: 8px; }
 .sensor-row:hover {
   background: rgba(255, 255, 255, 0.04);
 }
@@ -64,9 +64,9 @@ defineProps({
 }
 .sensor-values {
   display: flex;
-  gap: 12px;
   flex-shrink: 0;
 }
+.sensor-values > * + * { margin-left: 12px; }
 .sensor-temp {
   font-family: var(--font-digital);
   font-size: 16px;

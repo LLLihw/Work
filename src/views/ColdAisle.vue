@@ -256,10 +256,12 @@ function findSection(code) {
 .left-col, .center-col, .right-col {
   display: flex;
   flex-direction: column;
-  gap: 10px;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden;
 }
+.left-col > * + *,
+.center-col > * + *,
+.right-col > * + * { margin-top: 8px; }
 
 .flex-1-panel {
   flex: 1;
@@ -282,13 +284,13 @@ function findSection(code) {
 .status-bar {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 10px 20px;
+  padding: 8px 16px;
   background: var(--bg-panel);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   flex-shrink: 0;
 }
+.status-bar > * + * { margin-left: 16px; }
 .aisle-title {
   font-size: 22px;
   font-weight: 600;
@@ -300,17 +302,17 @@ function findSection(code) {
 .sensor-grid {
   display: flex;
   flex-direction: column;
-  gap: 4px;
   max-height: 140px;
   overflow-y: auto;
 }
+.sensor-grid > * + * { margin-top: 4px; }
 .temp-stats {
   display: flex;
-  gap: 14px;
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid rgba(0,150,255,0.1);
 }
+.temp-stats > * + * { margin-left: 14px; }
 .sensor-section {
   margin-bottom: 10px;
 }
@@ -336,7 +338,7 @@ function findSection(code) {
 }
 .ac-grid {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   max-height: 420px;
   overflow-y: auto;
 }
@@ -348,25 +350,28 @@ function findSection(code) {
 .pdu-branches {
   display: flex;
   flex-direction: column;
-  gap: 3px;
   flex: 1;
   overflow-y: auto;
   min-height: 0;
 }
+.pdu-branches > * + * { margin-top: 3px; }
 
 .loading-overlay {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
   z-index: 100;
   background: rgba(8, 13, 24, 0.8);
   color: var(--text-secondary);
   font-size: 16px;
 }
+.loading-overlay > * + * { margin-top: 12px; }
 .loading-spinner {
   width: 48px;
   height: 48px;

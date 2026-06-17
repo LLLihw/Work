@@ -48,20 +48,20 @@ defineProps({
 .alarm-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
   max-height: 100%;
   overflow-y: auto;
 }
+.alarm-list > * + * { margin-top: 4px; }
 .alarm-item {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
   padding: 8px 10px;
   background: rgba(255, 255, 255, 0.02);
   border-radius: var(--radius-sm);
   border-left: 3px solid transparent;
   transition: background var(--transition-fast);
 }
+.alarm-item > * + * { margin-left: 8px; }
 .alarm-item:hover {
   background: rgba(255, 255, 255, 0.05);
 }
@@ -82,10 +82,10 @@ defineProps({
 }
 .alarm-meta {
   display: flex;
-  gap: 14px;
   margin-top: 3px;
   font-size: 13px;
 }
+.alarm-meta > * + * { margin-left: 14px; }
 .alarm-source { color: var(--text-muted); }
 .alarm-time {
   color: var(--text-muted);

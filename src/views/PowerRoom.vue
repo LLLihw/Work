@@ -193,19 +193,21 @@ const pduTrendSeriesList = computed(() => {
 .left-col, .center-col, .right-col {
   display: flex;
   flex-direction: column;
-  gap: 10px;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden;
 }
+.left-col > * + *,
+.center-col > * + *,
+.right-col > * + * { margin-top: 8px; }
 
 /* UPS 三台均分左栏高度 */
 .ups-container {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 10px;
   min-height: 0;
 }
+.ups-container > * + * { margin-top: 8px; }
 .ups-container :deep(.ups-card-dyn) {
   flex: 1;
   min-height: 0;
@@ -223,13 +225,13 @@ const pduTrendSeriesList = computed(() => {
 .status-bar {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 10px 20px;
+  padding: 8px 16px;
   background: var(--bg-panel);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   flex-shrink: 0;
 }
+.status-bar > * + * { margin-left: 16px; }
 .room-title {
   font-size: 22px;
   font-weight: 600;
@@ -242,7 +244,7 @@ const pduTrendSeriesList = computed(() => {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   grid-template-rows: repeat(2, 1fr);
-  gap: 10px;
+  gap: 8px;
   flex: 1;
   min-height: 0;
 }
@@ -257,17 +259,20 @@ const pduTrendSeriesList = computed(() => {
 
 .loading-overlay {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
   z-index: 100;
   background: rgba(8, 13, 24, 0.8);
   color: var(--text-secondary);
   font-size: 16px;
 }
+.loading-overlay > * + * { margin-top: 12px; }
 .loading-spinner {
   width: 48px;
   height: 48px;

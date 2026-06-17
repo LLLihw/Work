@@ -45,12 +45,14 @@ const STATUS_MAP = {
 .status-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   font-size: 15px;
 }
-.size-small { font-size: 13px; gap: 4px; }
+.status-badge > * + * { margin-left: 6px; }
+.size-small { font-size: 13px; }
+.size-small > * + * { margin-left: 4px; }
 .size-small .status-dot { width: 6px; height: 6px; }
-.size-large { font-size: 17px; gap: 8px; }
+.size-large { font-size: 17px; }
+.size-large > * + * { margin-left: 8px; }
 .size-large .status-dot { width: 12px; height: 12px; }
 .status-dot {
   width: 8px;

@@ -116,7 +116,8 @@ function navigate(path) {
   align-items: center;
   justify-content: space-between;
   padding: 0 24px;
-  background: linear-gradient(180deg, rgba(8, 28, 55, 0.95) 0%, rgba(8, 20, 40, 0.9) 100%);
+  /* backdrop-filter 不支持时的兜底（Android Chrome 80） */
+  background: linear-gradient(180deg, rgba(8, 28, 55, 0.98) 0%, rgba(8, 20, 40, 0.95) 100%);
   border-bottom: 1px solid var(--border-color);
   position: relative;
   z-index: 10;
@@ -125,8 +126,8 @@ function navigate(path) {
 .header-left {
   display: flex;
   align-items: center;
-  gap: 14px;
 }
+.header-left > * + * { margin-left: 14px; }
 .header-logo {
   display: flex;
   align-items: center;
@@ -143,8 +144,8 @@ function navigate(path) {
 }
 .header-nav {
   display: flex;
-  gap: 6px;
 }
+.header-nav > * + * { margin-left: 6px; }
 .nav-btn {
   background: transparent;
   border: 1px solid transparent;
@@ -171,13 +172,13 @@ function navigate(path) {
 .header-right {
   display: flex;
   align-items: center;
-  gap: 18px;
 }
+.header-right > * + * { margin-left: 18px; }
 .refresh-selector {
   display: flex;
   align-items: center;
-  gap: 6px;
 }
+.refresh-selector > * + * { margin-left: 6px; }
 .refresh-label {
   font-size: 14px;
   color: var(--text-muted);
@@ -206,7 +207,6 @@ function navigate(path) {
 .fs-btn {
   display: flex;
   align-items: center;
-  gap: 6px;
   background: transparent;
   border: 1px solid rgba(0, 180, 255, 0.3);
   color: var(--text-secondary);
@@ -217,6 +217,7 @@ function navigate(path) {
   font-size: 14px;
   transition: all var(--transition-fast);
 }
+.fs-btn > * + * { margin-left: 6px; }
 .fs-btn:hover {
   border-color: var(--border-glow);
   color: var(--text-accent);
