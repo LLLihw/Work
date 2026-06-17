@@ -63,6 +63,29 @@ export function usePageData(pageCodeOrRef) {
     }
   }
 
+  /** 递归解析 config 中子 xid 的值，映射到 binding._xxx */
+  function resolveConfigSubXids(binding, config, valuesMap) {
+    if (!config || typeof config !== 'object') return
+    for (const [key, val] of Object.entries(config)) {
+      if (key.endsWith('Xid')) continue  // 已由上层处理
+      if (typeof val === 'string' && val.length >= 6 && !val.startsWith('_')) {
+        const r = valuesMap[val]
+        if (r) binding['_' + key] = r.value
+      } else if (typeof val === 'object' && !Array.isArray(val)) {
+        // 嵌套对象（如 phases: { a: '...', b: '...', c: '...' }）
+        const nested = {}
+        let hasVal = false
+        for (const [nk, nv] of Object.entries(val)) {
+          if (typeof nv === 'string' && nv.length >= 6 && !nv.startsWith('_')) {
+            const nr = valuesMap[nv]
+            if (nr) { nested[nk] = nr.value; hasVal = true }
+          }
+        }
+        if (hasVal) binding['_' + key] = nested
+      }
+    }
+  }
+
   function needsHistory(binding) {
     return binding.widget === 'trend-chart'
   }
@@ -154,7 +177,9 @@ export function usePageData(pageCodeOrRef) {
             b._history = generateAlarmTrend((b.config && b.config.range) || '24h')
           }
           // 解析 config 中的子 xid（如 tempXid, humiXid），将值挂到 binding 上
+          // 同时解析复合组件（ups-card, pdu-card 等）的 config 子 xid
           if (b.config) {
+            // 1) 以 Xid 结尾的 key：映射为 _xxxValue / _xxxUnit / _xxxStatus
             for (const [key, subXid] of Object.entries(b.config)) {
               if (key.endsWith('Xid') && typeof subXid === 'string' && !subXid.startsWith('_')) {
                 const subVal = valuesMap[subXid]
@@ -166,6 +191,8 @@ export function usePageData(pageCodeOrRef) {
                 }
               }
             }
+            // 2) 通用 config 子 xid 解析（ups-card/pdu-card 等复合组件）
+            resolveConfigSubXids(b, b.config, valuesMap)
           }
         }
       }

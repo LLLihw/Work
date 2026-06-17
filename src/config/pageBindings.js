@@ -106,7 +106,7 @@ export const pageBindings = {
         sort: 2,
         bindings: [
           {
-            xid: '04050233',  // UPS2 输出负载率（聚合用）
+            xid: '04050212',  // UPS1 输出A相负载率
             widget: 'metric-card',
             label: '负载率',
             unit: '%',
@@ -114,17 +114,17 @@ export const pageBindings = {
             warningThreshold: LOAD_WARNING,
           },
           {
-            xid: '04050230',  // 电池容量率
+            xid: '04050217',  // 电池容量率
             widget: 'metric-card',
             label: '电池剩余',
             unit: '%',
             warningThreshold: 30,
           },
           {
-            xid: '04050228',  // 输出总有功功率
+            xid: '04050221',  // 输出A相视在功率
             widget: 'metric-card',
             label: '输出功率',
-            unit: 'kW',
+            unit: 'kVA',
           },
         ]
       },
@@ -173,7 +173,7 @@ export const pageBindings = {
           },
           {
             xid: '04040000', widget: 'area-card', label: '配电室',  group: 'floor-plan',
-            config: { type: 'power-room', tempXid: '04050234', humiXid: '01013801' }
+            config: { type: 'power-room', tempXid: '04050220', humiXid: '04050420' }
           },
         ]
       },
@@ -217,6 +217,24 @@ export const pageBindings = {
       },
 
       // -- 右栏 --
+      {
+        code: 'pue-monitor',
+        name: 'PUE 能效',
+        zone: 'right',
+        sort: 0,
+        bindings: [
+          {
+            xid: '04060112', widget: 'metric-card',
+            label: 'IT负载', unit: 'kW',
+            config: { size: 'small' }
+          },
+          {
+            xid: '04060312', widget: 'metric-card',
+            label: '总功率', unit: 'kW',
+            config: { size: 'small' }
+          },
+        ]
+      },
       {
         code: 'alarm-list',
         name: '实时告警',
@@ -492,36 +510,36 @@ export const pageBindings = {
         sort: 1,
         bindings: [
           {
-            xid: '04050200', widget: 'ups-card', label: 'UPS-1#', group: 'ups-1',
+            xid: '04050201', widget: 'ups-card', label: 'UPS-1#', group: 'ups-1',
             config: {
-              phases: { a: '04050210', b: '04050214', c: '04050218' },  // 各相负载率xid
-              inputV:  '04050201', outputV: '04050211', activePower: '04050228',
-              apparentPower: '04050229', pf: '04050231', efficiency: '04050232',
-              batVoltage: '04050224', batCurrent: '04050225', batCapacity: '04050230',
-              batRemain: '04050226', batTemp: '04050227', envTemp: '04050234',
-              freq: '04050220',
+              phases: { a: '04050212', b: '04050213', c: '04050214' },  // 三相负载率
+              inputV:  '04050201', outputV: '04050205', activePower: '04050221',
+              apparentPower: '04050222', pf: '04050222', efficiency: '04050217',
+              batVoltage: '04050215', batCurrent: '04050209', batCapacity: '04050217',
+              batRemain: '04050218', batTemp: '04050219', envTemp: '04050220',
+              freq: '04050208',
             }
           },
           {
-            xid: '04050400', widget: 'ups-card', label: 'UPS-2#', group: 'ups-2',
+            xid: '04050401', widget: 'ups-card', label: 'UPS-2#', group: 'ups-2',
             config: {
-              phases: { a: '04050410', b: '04050414', c: '04050418' },
-              inputV:  '04050401', outputV: '04050411', activePower: '04050428',
-              apparentPower: '04050429', pf: '04050431', efficiency: '04050432',
-              batVoltage: '04050424', batCurrent: '04050425', batCapacity: '04050430',
-              batRemain: '04050426', batTemp: '04050427', envTemp: '04050434',
-              freq: '04050420',
+              phases: { a: '04050412', b: '04050413', c: '04050414' },  // 三相负载率
+              inputV:  '04050401', outputV: '04050405', activePower: '04050421',
+              apparentPower: '04050422', pf: '04050422', efficiency: '04050417',
+              batVoltage: '04050415', batCurrent: '04050409', batCapacity: '04050417',
+              batRemain: '04050418', batTemp: '04050419', envTemp: '04050420',
+              freq: '04050408',
             }
           },
           {
-            xid: '04050600', widget: 'ups-card', label: 'UPS-3#', group: 'ups-3',
+            xid: '04050601', widget: 'ups-card', label: 'UPS-3#', group: 'ups-3',
             config: {
-              phases: { a: '04050610', b: '04050614', c: '04050618' },
-              inputV:  '04050601', outputV: '04050611', activePower: '04050628',
-              apparentPower: '04050629', pf: '04050631', efficiency: '04050632',
-              batVoltage: '04050624', batCurrent: '04050625', batCapacity: '04050630',
-              batRemain: '04050626', batTemp: '04050627', envTemp: '04050634',
-              freq: '04050620',
+              phases: { a: '04050612', b: '04050613', c: '04050614' },  // 三相负载率
+              inputV:  '04050601', outputV: '04050605', activePower: '04050621',
+              apparentPower: '04050622', pf: '04050622', efficiency: '04050617',
+              batVoltage: '04050615', batCurrent: '04050609', batCapacity: '04050617',
+              batRemain: '04050618', batTemp: '04050619', envTemp: '04050620',
+              freq: '04050608',
             }
           },
         ]
@@ -535,35 +553,35 @@ export const pageBindings = {
         sort: 1,
         bindings: [
           {
-            xid: '04060100', widget: 'pdu-card', label: '配电柜-1#', group: 'pdu-pr-1',
+            xid: '04060101', widget: 'pdu-card', label: '配电柜-1#', group: 'pdu-pr-1',
             config: {
               vA: '04060101', vB: '04060102', vC: '04060103',
               activePower: '04060112', reactivePower: '04060113', pf: '04060115',
-              branches: ['04060118', '04060119', '04060120', '04060121'],
+              branches: [],
             }
           },
           {
-            xid: '04060300', widget: 'pdu-card', label: '配电柜-2#', group: 'pdu-pr-2',
+            xid: '04060301', widget: 'pdu-card', label: '配电柜-2#', group: 'pdu-pr-2',
             config: {
               vA: '04060301', vB: '04060302', vC: '04060303',
               activePower: '04060312', reactivePower: '04060313', pf: '04060315',
-              branches: ['04060318', '04060319', '04060320', '04060321'],
+              branches: [],
             }
           },
           {
-            xid: '04060500', widget: 'pdu-card', label: '配电柜-3#', group: 'pdu-pr-3',
+            xid: '04060501', widget: 'pdu-card', label: '配电柜-3#', group: 'pdu-pr-3',
             config: {
               vA: '04060501', vB: '04060502', vC: '04060503',
               activePower: '04060512', reactivePower: '04060513', pf: '04060515',
-              branches: ['04060518', '04060519', '04060520', '04060521'],
+              branches: [],
             }
           },
           {
-            xid: '04060700', widget: 'pdu-card', label: '配电柜-4#', group: 'pdu-pr-4',
+            xid: '04060701', widget: 'pdu-card', label: '配电柜-4#', group: 'pdu-pr-4',
             config: {
               vA: '04060701', vB: '04060702', vC: '04060703',
               activePower: '04060712', reactivePower: '04060713', pf: '04060715',
-              branches: ['04060718', '04060719', '04060720', '04060721'],
+              branches: [],
             }
           },
         ]
@@ -586,7 +604,7 @@ export const pageBindings = {
         zone: 'center',
         sort: 3,
         bindings: [
-          { xid: '04050233', widget: 'trend-chart', label: 'UPS负载率', unit: '%', config: { color: '#ff9800', height: '140px' } }
+          { xid: '04050212', widget: 'trend-chart', label: 'UPS负载率', unit: '%', config: { color: '#ff9800', height: '140px' } }
         ]
       },
 
@@ -597,8 +615,9 @@ export const pageBindings = {
         zone: 'right',
         sort: 1,
         bindings: [
-          { xid: '04050234', widget: 'metric-card', label: '温度', unit: '°C', warningThreshold: 28 },
-          { xid: '01013801', widget: 'metric-card', label: '湿度', unit: '%RH', config: { size: 'small' } },
+          { xid: '04050220', widget: 'metric-card', label: '环境温度', unit: '°C', warningThreshold: 28 },
+          { xid: '04050420', widget: 'metric-card', label: '环境温度', unit: '°C', warningThreshold: 28 },
+          { xid: '04050620', widget: 'metric-card', label: '环境温度', unit: '°C', warningThreshold: 28 },
           { xid: '04040000', widget: 'sensor-row', label: '配电间告警', config: { showValue: true } },
         ]
       },

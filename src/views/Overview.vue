@@ -82,6 +82,26 @@ const envData = computed(() => {
   }
   return byXid
 })
+
+// PUE 能效 — 从 pue-monitor section 计算
+const pueData = computed(() => {
+  const sec = findSection('pue-monitor')
+  if (!sec) return { pue: '--', itPower: '--', totalPower: '--', status: 'normal', statusLabel: '--' }
+  const itB = sec.bindings.find(b => b.label === 'IT负载')
+  const totalB = sec.bindings.find(b => b.label === '总功率')
+  const itPower = itB?._value != null ? Number(itB._value) : null
+  const totalPower = totalB?._value != null ? Number(totalB._value) : null
+  if (itPower != null && totalPower != null && itPower > 0) {
+    const pue = totalPower / itPower
+    const pueStr = pue.toFixed(2)
+    let status = 'normal', statusLabel = '优秀'
+    if (pue > 2.0) { status = 'alarm'; statusLabel = '较差' }
+    else if (pue > 1.6) { status = 'warning'; statusLabel = '一般' }
+    else if (pue > 1.2) { statusLabel = '良好' }
+    return { pue: pueStr, itPower: itPower.toFixed(1), totalPower: totalPower.toFixed(1), status, statusLabel }
+  }
+  return { pue: '--', itPower: itPower?.toFixed(1) || '--', totalPower: totalPower?.toFixed(1) || '--', status: 'normal', statusLabel: '--' }
+})
 </script>
 
 <template>
@@ -238,8 +258,28 @@ const envData = computed(() => {
             <div class="corner-bl"></div><div class="corner-tr"></div>
             <div class="panel-title">{{ section.name }}</div>
 
+            <!-- PUE 能效 -->
+            <template v-if="section.code === 'pue-monitor'">
+              <div class="pue-display">
+                <div :class="['pue-main', 'status-' + pueData.status]">
+                  <span class="pue-value">{{ pueData.pue }}</span>
+                  <span class="pue-tag">{{ pueData.statusLabel }}</span>
+                </div>
+                <div class="pue-details">
+                  <div class="pue-item">
+                    <span class="pue-item-label">IT 负载</span>
+                    <span class="pue-item-val">{{ pueData.itPower }}<small> kW</small></span>
+                  </div>
+                  <div class="pue-item">
+                    <span class="pue-item-label">总功率</span>
+                    <span class="pue-item-val">{{ pueData.totalPower }}<small> kW</small></span>
+                  </div>
+                </div>
+              </div>
+            </template>
+
             <!-- 实时告警 -->
-            <template v-if="section.code === 'alarm-list'">
+            <template v-else-if="section.code === 'alarm-list'">
               <DynamicWidget
                 v-for="b in section.bindings"
                 :key="b.xid"
@@ -375,6 +415,71 @@ const envData = computed(() => {
 .trend-multi-wrapper {
   display: flex;
   flex-direction: column;
+}
+
+/* PUE 能效 */
+.pue-display {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.pue-main {
+  display: flex;
+  align-items: baseline;
+  margin-bottom: 10px;
+  padding: 6px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-widget);
+}
+.pue-main > * + * { margin-left: 8px; }
+.pue-value {
+  font-family: var(--font-digital);
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text-accent);
+}
+.pue-main.status-normal .pue-value { color: var(--color-green); text-shadow: 0 0 12px rgba(0,230,118,0.4); }
+.pue-main.status-warning .pue-value { color: var(--color-yellow); text-shadow: 0 0 12px rgba(255,193,7,0.4); }
+.pue-main.status-alarm .pue-value { color: var(--color-red); text-shadow: 0 0 12px rgba(255,61,79,0.4); }
+.pue-tag {
+  font-size: 13px;
+  padding: 2px 10px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+.pue-main.status-normal .pue-tag { background: rgba(0,230,118,0.15); color: var(--color-green); }
+.pue-main.status-warning .pue-tag { background: rgba(255,193,7,0.15); color: var(--color-yellow); }
+.pue-main.status-alarm .pue-tag { background: rgba(255,61,79,0.15); color: var(--color-red); }
+.pue-details {
+  display: flex;
+  width: 100%;
+}
+.pue-details > * { flex: 1; }
+.pue-details > * + * { margin-left: 12px; }
+.pue-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 8px;
+  background: var(--bg-widget);
+  border-radius: var(--radius-sm);
+}
+.pue-item-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+.pue-item-val {
+  font-family: var(--font-digital);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-accent);
+}
+.pue-item-val small {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: normal;
 }
 
 /* Loading */
