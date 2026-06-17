@@ -1,0 +1,223 @@
+import { ref, computed, onMounted, onUnmounted, watch, isRef, toValue } from 'vue'
+import { getPageConfig, collectXids } from '../config/pageBindings.js'
+import { fetchPointValues, fetchPointHistory, fetchActiveAlarms } from '../api/index.js'
+import { useRefreshInterval } from './useRefresh.js'
+
+/**
+ * 页面数据驱动 composable
+ *
+ * 用法: const { sections, page, loading, alarmData } = usePageData('overview')
+ *        const { sections, page, loading, alarmData } = usePageData(computed(() => `cold-aisle-${id}`))
+ *
+ * 支持字符串或 ref/computed 作为参数（用于动态 pageCode）。
+ */
+export function usePageData(pageCodeOrRef) {
+  const page = ref(null)
+  const loading = ref(true)
+  const error = ref(null)
+  const alarmData = ref([])
+  const enrichedSections = ref([])
+  let refreshTimer = null
+
+  const { interval } = useRefreshInterval()
+
+  // ---- helper: resolve pageCode ----
+  function resolvePageCode() {
+    return isRef(pageCodeOrRef) ? toValue(pageCodeOrRef) : pageCodeOrRef
+  }
+
+  // ---- helper: reload config ----
+  function reloadConfig() {
+    const code = resolvePageCode()
+    const cfg = getPageConfig(code)
+    if (!cfg) {
+      error.value = `未找到页面配置: ${code}`
+      page.value = null
+      return false
+    }
+    page.value = cfg
+    error.value = null
+    return true
+  }
+
+  // ---- xid 收集 ----
+  function digXids(obj, set) {
+    if (!obj) return
+    if (typeof obj === 'string' && !obj.startsWith('_') && obj.length > 4) {
+      set.add(obj)
+    } else if (Array.isArray(obj)) {
+      obj.forEach(v => digXids(v, set))
+    } else if (typeof obj === 'object') {
+      Object.values(obj).forEach(v => digXids(v, set))
+    }
+  }
+
+  function digXidsToList(obj, list) {
+    if (!obj) return
+    if (typeof obj === 'string' && !obj.startsWith('_') && obj.length > 4 && !list.includes(obj)) {
+      list.push(obj)
+    } else if (Array.isArray(obj)) {
+      obj.forEach(v => digXidsToList(v, list))
+    } else if (typeof obj === 'object') {
+      Object.values(obj).forEach(v => digXidsToList(v, list))
+    }
+  }
+
+  function needsHistory(binding) {
+    return binding.widget === 'trend-chart'
+  }
+
+  function computeStatus(value, binding) {
+    if (value == null) return 'offline'
+    const v = typeof value === 'object' ? value.value : value
+    if (typeof v !== 'number') return 'normal'
+    if (binding.alarmThreshold != null && v >= binding.alarmThreshold) return 'alarm'
+    if (binding.warningThreshold != null && v >= binding.warningThreshold) return 'warning'
+    return 'normal'
+  }
+
+  function generateAlarmTrend(range = '24h') {
+    if (range === '30d') {
+      const points = []
+      const now = new Date()
+      for (let d = 29; d >= 0; d--) {
+        const date = new Date(now)
+        date.setDate(date.getDate() - d)
+        const month = String(date.getMonth() + 1).padStart(2, '0')
+        const day = String(date.getDate()).padStart(2, '0')
+        points.push({ time: `${month}/${day}`, value: Math.floor(Math.random() * 12) })
+      }
+      return points
+    }
+    const points = []
+    for (let h = 0; h < 24; h++) {
+      points.push({ time: `${h}:00`, value: Math.floor(Math.random() * 8) })
+    }
+    return points
+  }
+
+  // ---- 核心数据加载 ----
+  async function loadData() {
+    const cfg = page.value
+    if (!cfg) return
+
+    try {
+      const realtimeXids = []
+      const historyBindings = []
+
+      for (const sec of cfg.sections) {
+        for (const b of sec.bindings) {
+          if (b.xid && !b.xid.startsWith('_') && b.widget !== 'trend-chart') {
+            if (!realtimeXids.includes(b.xid)) realtimeXids.push(b.xid)
+          }
+          if (b.config) digXidsToList(b.config, realtimeXids)
+          if (needsHistory(b)) historyBindings.push(b)
+        }
+      }
+
+      // 并行: 实时值 + 告警
+      const [valuesMap, alarms] = await Promise.all([
+        realtimeXids.length > 0 ? fetchPointValues(realtimeXids) : Promise.resolve({}),
+        fetchActiveAlarms()
+      ])
+      alarmData.value = alarms
+
+      // 历史数据
+      const historyResults = await Promise.all(
+        historyBindings.map(b =>
+          fetchPointHistory(b.xid, (b.config && b.config.range) || '24h')
+            .then(data => ({ xid: b.xid, points: data && data.points }))
+            .catch(() => ({ xid: b.xid, points: null }))
+        )
+      )
+      const historyMap = {}
+      for (const { xid, points } of historyResults) {
+        if (points) historyMap[xid] = points
+      }
+
+      // 值合并
+      const sections = JSON.parse(JSON.stringify(cfg.sections))
+      for (const sec of sections) {
+        for (const b of sec.bindings) {
+          if (b.xid && !b.xid.startsWith('_')) {
+            const val = valuesMap[b.xid]
+            if (val) {
+              b._value = val.value
+              b._unit = val.unit || b.unit || ''
+              b._status = val.status || computeStatus(val.value, b)
+            }
+            if (needsHistory(b) && historyMap[b.xid]) {
+              b._history = historyMap[b.xid]
+            }
+          }
+          if (b.xid === '_alarm_trend_') {
+            b._history = generateAlarmTrend((b.config && b.config.range) || '24h')
+          }
+          // 解析 config 中的子 xid（如 tempXid, humiXid），将值挂到 binding 上
+          if (b.config) {
+            for (const [key, subXid] of Object.entries(b.config)) {
+              if (key.endsWith('Xid') && typeof subXid === 'string' && !subXid.startsWith('_')) {
+                const subVal = valuesMap[subXid]
+                const propKey = '_' + key.replace(/Xid$/, 'Value')
+                if (subVal) {
+                  b[propKey] = subVal.value
+                  b['_' + key.replace(/Xid$/, 'Unit')] = subVal.unit || ''
+                  b['_' + key.replace(/Xid$/, 'Status')] = subVal.status || 'normal'
+                }
+              }
+            }
+          }
+        }
+      }
+
+      enrichedSections.value = sections
+      loading.value = false
+    } catch (e) {
+      console.error(`[usePageData] 加载失败 (${resolvePageCode()}):`, e)
+      error.value = e.message
+      loading.value = false
+    }
+  }
+
+  // ---- 生命周期 ----
+  function startRefresh() {
+    clearInterval(refreshTimer)
+    if (!reloadConfig()) {
+      loading.value = false
+      return
+    }
+    loading.value = true
+    loadData()
+    refreshTimer = setInterval(loadData, interval.value)
+  }
+
+  onMounted(startRefresh)
+  onUnmounted(() => clearInterval(refreshTimer))
+  watch(interval, startRefresh)
+
+  // 若 pageCode 是 ref，监听其变化
+  if (isRef(pageCodeOrRef)) {
+    watch(() => toValue(pageCodeOrRef), () => startRefresh())
+  }
+
+  // ---- zone 分组 ----
+  const zones = computed(() => {
+    const groups = { left: [], center: [], right: [] }
+    for (const sec of enrichedSections.value) {
+      (groups[sec.zone] || groups.center).push(sec)
+    }
+    for (const key of Object.keys(groups)) {
+      groups[key].sort((a, b) => (a.sort || 0) - (b.sort || 0))
+    }
+    return groups
+  })
+
+  return {
+    page,
+    sections: enrichedSections,
+    zones,
+    loading,
+    error,
+    alarmData,
+  }
+}

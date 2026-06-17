@@ -2,6 +2,7 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useRefreshInterval } from '../composables/useRefresh'
+import { navPages } from '../config/pageBindings.js'
 
 const router = useRouter()
 const route = useRoute()
@@ -42,13 +43,7 @@ const timeStr = () => {
   return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
 
-const navItems = [
-  { path: '/', label: '动环总览' },
-  { path: '/cold-aisle/1', label: '冷通道1' },
-  { path: '/cold-aisle/2', label: '冷通道2' },
-  { path: '/cold-aisle/3', label: '冷通道3' },
-  { path: '/power-room', label: '配电室' }
-]
+const navItems = navPages.map(p => ({ path: p.path, label: p.label }))
 
 function isActive(path) {
   if (path === '/') return route.path === '/'

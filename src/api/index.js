@@ -396,6 +396,185 @@ export async function fetchAlarmHistory(range = '24h') {
   return http.get('/alarms/history', { params: { range } }).then(r => r.data)
 }
 
+// ============================================================
+// 10. 数据点实时值查询（按 xid）
+// ============================================================
+
+/** 单个数据点实时值 */
+export async function fetchPointValue(xid) {
+  if (MOCK) {
+    await sleep(80)
+    return mockPointValue(xid)
+  }
+  return http.get(`/data-points/${xid}/value`).then(r => r.data)
+}
+
+/** 批量数据点实时值 */
+export async function fetchPointValues(xids) {
+  if (MOCK) {
+    await sleep(120)
+    const result = {}
+    for (const xid of xids) {
+      result[xid] = mockPointValue(xid)
+    }
+    return result
+  }
+  return http.post('/data-points/values', { xids }).then(r => r.data)
+}
+
+/** 数据点历史数据（趋势图用） */
+export async function fetchPointHistory(xid, range = '24h') {
+  if (MOCK) {
+    await sleep(200)
+    return mockPointHistory(xid, range)
+  }
+  return http.get(`/data-points/${xid}/history`, { params: { range } }).then(r => r.data)
+}
+
+// ============================================================
+// Mock 数据生成（根据 xid 特征生成合理模拟值）
+// ============================================================
+
+function mockPointValue(xid) {
+  // 系统监控类
+  if (xid.startsWith('iot_monitor_')) {
+    const map = {
+      iot_monitor_mem_all:    { value: 16384, unit: 'MB',     status: 'normal' },
+      iot_monitor_mem_use:    { value: rand(4000, 8000, 0), unit: 'MB', status: 'normal' },
+      iot_monitor_disk_all:   { value: 512000, unit: 'MB',   status: 'normal' },
+      iot_monitor_disk_use:   { value: rand(80000, 200000, 0), unit: 'MB', status: 'normal' },
+      iot_monitor_system_use: { value: rand(5, 25, 1), unit: '%', status: 'normal' },
+      iot_monitor_process_use:{ value: rand(2, 10, 1), unit: '%', status: 'normal' },
+      iot_monitor_run_cnt:    { value: rand(20, 80, 0), unit: '', status: 'normal' },
+      iot_monitor_ds_cnt:     { value: 31, unit: '', status: 'normal' },
+      iot_monitor_dp_cnt:     { value: 735, unit: '', status: 'normal' },
+      iot_monitor_pub_cnt:    { value: rand(5, 15, 0), unit: '', status: 'normal' },
+      iot_monitor_pp_cnt:     { value: rand(30, 80, 0), unit: '', status: 'normal' },
+      iot_monitor_device_cnt: { value: 128, unit: '台', status: 'normal' },
+    }
+    return map[xid] || { value: rand(0, 100, 0), unit: '', status: 'normal' }
+  }
+
+  // 温度数据点 (xid 倒数第2位为2，或末尾为2表示温度；末尾为1表示湿度)
+  // 实际上从数据可知：xid 末尾 02=温度, 01=湿度
+  const isTemperature = xid.endsWith('02') || xid.endsWith('2') && xid.length > 4
+  const isHumidity    = xid.endsWith('01') || xid.endsWith('1') && xid.length > 4
+
+  // 温度/湿度传感器
+  if (isTemperature && (xid.includes('0224') || xid.includes('0225') || xid.includes('0226') ||
+      xid.includes('0227') || xid.includes('0228') || xid.includes('0229') ||
+      xid.includes('0230') || xid.includes('0231') || xid.includes('0232') || xid.includes('0233'))) {
+    const temp = rand(20, 30, 1)
+    const status = temp > 27 ? 'warning' : temp > 30 ? 'alarm' : 'normal'
+    return { value: temp, unit: '°C', status }
+  }
+  if (isHumidity && (xid.includes('0224') || xid.includes('0225') || xid.includes('0226') ||
+      xid.includes('0227') || xid.includes('0228') || xid.includes('0229') ||
+      xid.includes('0230') || xid.includes('0231') || xid.includes('0232') || xid.includes('0233'))) {
+    return { value: rand(42, 58, 1), unit: '%RH', status: 'normal' }
+  }
+
+  // 机房温度/湿度最大值
+  if (xid === '00020002') return { value: rand(24, 29, 1), unit: '°C', status: 'normal' }
+  if (xid === '00020001') return { value: rand(46, 55, 1), unit: '%RH', status: 'normal' }
+
+  // 空调数据点 (01/02/03 07xxNN)
+  if (xid.match(/^0[123]07/)) {
+    const suffix = parseInt(xid.slice(-2))
+    // 开关机 (01)
+    if (suffix === 1) return { value: Math.random() > 0.15 ? 1 : 0, unit: '', status: Math.random() > 0.15 ? 'normal' : 'offline' }
+    // 回风温度值 (04)
+    if (suffix === 4) return { value: rand(26, 30, 1), unit: '°C', status: 'normal' }
+    // 回风湿度值 (05)
+    if (suffix === 5) return { value: rand(45, 55, 1), unit: '%', status: 'normal' }
+    // 送风温度测量值 (06)
+    if (suffix === 6) return { value: rand(18, 22, 1), unit: '°C', status: 'normal' }
+    // 送风湿度测量值 (07)
+    if (suffix === 7) return { value: rand(45, 52, 1), unit: '%', status: 'normal' }
+    // 室内风机转速 (08)
+    if (suffix === 8) return { value: rand(60, 95, 0), unit: '%', status: 'normal' }
+    // 默认
+    return { value: rand(0, 100, 1), unit: '', status: 'normal' }
+  }
+
+  // UPS 数据点 (040502xx, 040504xx, 040506xx)
+  if (xid.match(/^04050[246]/)) {
+    const suffix = parseInt(xid.slice(-2))
+    // 根据数据点定义推测范围
+    if (suffix >= 1 && suffix <= 3)   return { value: rand(218, 222, 1), unit: 'V', status: 'normal' }  // 输入电压
+    if (suffix >= 4 && suffix <= 6)   return { value: rand(218, 222, 1), unit: 'V', status: 'normal' }  // 输入电压B/C
+    if (suffix >= 10 && suffix <= 12) return { value: rand(35, 55, 1), unit: '%', status: 'normal' }    // 负载率 A
+    if (suffix >= 14 && suffix <= 16) return { value: rand(35, 55, 1), unit: '%', status: 'normal' }    // 负载率 B
+    if (suffix >= 18 && suffix <= 20) return { value: rand(35, 55, 1), unit: '%', status: 'normal' }    // 负载率 C
+    if (suffix === 24 || suffix === 25) return { value: rand(430, 450, 1), unit: 'V', status: 'normal' } // 电池电压
+    if (suffix === 26) return { value: rand(40, 90, 0), unit: 'min', status: 'normal' }  // 后备时间
+    if (suffix === 27) return { value: rand(22, 28, 1), unit: '°C', status: 'normal' }   // 电池温度
+    if (suffix === 28) return { value: rand(80, 130, 1), unit: 'kW', status: 'normal' }   // 有功功率
+    if (suffix === 29) return { value: rand(85, 140, 1), unit: 'kVA', status: 'normal' }  // 视在功率
+    if (suffix === 30) return { value: rand(70, 95, 1), unit: '%', status: 'normal' }     // 电池容量
+    if (suffix === 31) return { value: rand(0.92, 0.98, 2), unit: '', status: 'normal' }  // 功率因数
+    if (suffix === 32) return { value: rand(92, 96, 1), unit: '%', status: 'normal' }     // 效率
+    if (suffix === 33) return { value: rand(35, 55, 1), unit: '%', status: 'normal' }     // 总负载率
+    if (suffix === 34) return { value: rand(28, 35, 1), unit: '°C', status: 'normal' }    // 环境温度
+    return { value: rand(0, 100, 1), unit: '', status: 'normal' }
+  }
+
+  // PDU/配电柜数据点 (040601xx, 040603xx, 040605xx, 040607xx)
+  if (xid.match(/^04060[1357]/)) {
+    const suffix = parseInt(xid.slice(-2))
+    if (suffix >= 1 && suffix <= 3)  return { value: rand(218, 222, 1), unit: 'V', status: 'normal' }  // 相电压
+    if (suffix === 12) return { value: rand(110, 160, 1), unit: 'kW', status: 'normal' }  // 有功总功率
+    if (suffix === 13) return { value: rand(15, 35, 1), unit: 'kvar', status: 'normal' }  // 无功总功率
+    if (suffix === 15) return { value: rand(0.92, 0.98, 2), unit: '', status: 'normal' }  // 总功率因数
+    if (suffix >= 18 && suffix <= 21) return { value: rand(10, 50, 1), unit: 'A', status: 'normal' } // 支路电流
+    return { value: rand(0, 200, 1), unit: '', status: 'normal' }
+  }
+
+  // 精密配电柜回路 (010801xx, 020801xx, 030801xx)
+  if (xid.match(/^0[123]0801/)) {
+    return {
+      value: { current: rand(5, 25, 1), power: rand(1, 5.5, 2), pf: rand(0.85, 0.99, 2) },
+      unit: '', status: 'normal'
+    }
+  }
+
+  // 烟雾探测器 (0101xx01, 0201xx01, 0301xx01)
+  if (xid.match(/^0[123]01[34][0-9]01$/) || xid.match(/^0[123]01[34][0-9]02$/)) {
+    return { value: '正常', unit: '', status: 'normal' }
+  }
+
+  // 水浸传感器 (0103xx0x, 0203xx0x, 0303xx0x)
+  if (xid.match(/^0[123]03/)) {
+    return { value: '正常', unit: '', status: 'normal' }
+  }
+
+  // 区域告警聚合点
+  if (xid.match(/^0[1234]040000$/)) {
+    return { value: '正常', unit: '', status: 'normal' }
+  }
+
+  // 默认
+  return { value: rand(0, 100, 1), unit: '', status: 'normal' }
+}
+
+function mockPointHistory(xid, range) {
+  const minutes = range === '7d' ? 10080 : range === '30d' ? 43200 : 1440
+  let base, amplitude
+
+  // 根据 xid 决定合理范围
+  if (xid.match(/^0[123]0224/))     { base = 24; amplitude = 3 }   // 温度
+  else if (xid.match(/^0[123]0224/)) { base = 50; amplitude = 5 }  // 湿度
+  else if (xid.match(/^04050[246]/)) { base = 45; amplitude = 10 } // UPS 负载率
+  else if (xid.match(/^04060[1357]/)) { base = 140; amplitude = 15 } // 功率
+  else                               { base = 50; amplitude = 10 }
+
+  return {
+    xid,
+    range,
+    points: genTrend(minutes, base, amplitude, range === '7d' ? 0 : 1)
+  }
+}
+
 function sleep(ms) {
   return new Promise(r => setTimeout(r, ms))
 }

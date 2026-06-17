@@ -9,7 +9,9 @@ lerna-debug.log*
 
 node_modules
 dist
+dist-exe
 dist-ssr
+server.embed.cjs
 *.local
 
 # Editor directories and files
@@ -24,3 +26,4 @@ dist-ssr
 *.sw?
 
 /resources
+*.exe

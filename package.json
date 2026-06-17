@@ -1,12 +1,15 @@
 {
   "name": "dcim-display",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "serve": "node server.cjs",
+    "embed": "node scripts/embed-assets.cjs",
+    "pkg": "npm run build && npm run embed && pkg server.embed.cjs --targets node18-win-x64 --output dist-exe/dcim-display.exe"
   },
   "dependencies": {
     "axios": "^1.18.0",
@@ -17,6 +20,11 @@
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.0.6",
     "pdf-parse": "^2.4.5",
+    "pkg": "^5.8.1",
     "vite": "^8.0.12"
+  },
+  "pkg": {
+    "assets": "dist",
+    "outputPath": "dist-exe"
   }
 }
