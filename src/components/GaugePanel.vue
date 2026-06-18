@@ -6,6 +6,7 @@ const props = defineProps({
   max: { type: Number, default: 100 },
   label: { type: String, default: '' },
   unit: { type: String, default: '%' },
+  decimals: { type: Number, default: 0 },
   size: { type: Number, default: 120 },
   colorStops: {
     type: Array,
@@ -68,7 +69,7 @@ const fontSize = computed(() => props.size * 0.18)
         font-family="var(--font-digital)"
         font-weight="bold"
       >
-        {{ value }}{{ unit }}
+        {{ $fmtVal(value, decimals) }}{{ unit }}
       </text>
     </svg>
     <div class="gauge-label" v-if="label">{{ label }}</div>

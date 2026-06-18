@@ -77,6 +77,18 @@ const chartRef = ref(null)
 let chart = null
 
 function buildOption() {
+  // 通用 tooltip formatter：数值统一保留2位小数
+  function tooltipFormatter(params) {
+    const items = Array.isArray(params) ? params : [params]
+    let html = items[0].axisValue + '<br/>'
+    for (const p of items) {
+      const val = typeof p.value === 'number' ? p.value.toFixed(2) : p.value
+      const dot = `<span style="display:inline-block;margin-right:5px;border-radius:50%;width:8px;height:8px;background:${p.color}"></span>`
+      html += `${dot}${p.seriesName}: ${val}<br/>`
+    }
+    return html
+  }
+
   // 多系列模式
   if (props.seriesList && props.seriesList.length > 0) {
     const timeData = (props.seriesList[0].data || []).map(d => {
@@ -86,7 +98,7 @@ function buildOption() {
     })
     const colors = ['#ff6b6b', '#5dade2', '#00e676', '#ffc107', '#ff9800', '#00d4ff']
     return {
-      grid: { top: 35, right: 20, bottom: 25, left: 55 },
+      grid: { top: 28, right: 20, bottom: 20, left: 55 },
       xAxis: {
         type: 'category', data: timeData,
         axisLine: { lineStyle: { color: 'rgba(0,150,255,0.2)' } },
@@ -113,7 +125,7 @@ function buildOption() {
         } : undefined
       })),
       legend: props.showLegend ? {
-        bottom: 0,
+        top: 0,
         textStyle: { color: '#90b8d8', fontSize: 11 },
         itemWidth: 14, itemHeight: 8
       } : undefined,
@@ -121,7 +133,8 @@ function buildOption() {
         trigger: 'axis',
         backgroundColor: 'rgba(8,28,55,0.9)',
         borderColor: 'rgba(0,180,255,0.3)',
-        textStyle: { color: '#e0f0ff', fontSize: 12 }
+        textStyle: { color: '#e0f0ff', fontSize: 12 },
+        formatter: tooltipFormatter
       }
     }
   }
@@ -207,7 +220,8 @@ function buildOption() {
       trigger: 'axis',
       backgroundColor: 'rgba(8,28,55,0.9)',
       borderColor: 'rgba(0,180,255,0.3)',
-      textStyle: { color: '#e0f0ff', fontSize: 12 }
+      textStyle: { color: '#e0f0ff', fontSize: 12 },
+      formatter: tooltipFormatter
     },
     legend: { show: false }
   }

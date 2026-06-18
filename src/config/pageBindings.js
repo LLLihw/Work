@@ -41,20 +41,31 @@ function genBranches(xidPrefix, count, group) {
 }
 
 /** 生成 n 台精密空调 binding 数组 */
-function genAcCards(prefix, count, group, labelPrefix) {
+function genAcCards(prefix, count, group, labelPrefix, startUnit = 1) {
   const list = []
-  for (let i = 1; i <= count; i++) {
-    const unit = String(i).padStart(2, '0')
+  for (let i = 0; i < count; i++) {
+    const unitNo = startUnit + i
+    const unit = String(unitNo).padStart(2, '0')
+    const labelIdx = i + 1
     list.push({
-      xid: prefix + unit + '01',          // 开关机
+      xid: prefix + unit + '20',          // 开关机状态（运行状态）
       widget: 'ac-card',
-      label: `${labelPrefix}${i}#`,
+      label: `${labelPrefix}${labelIdx}#`,
       group,
       config: {
-        supplyTempXid: prefix + unit + '06',  // 送风温度测量值 → 设定温度
-        returnTempXid: prefix + unit + '04',  // 回风温度值
-        supplyHumiXid: prefix + unit + '07',  // 送风湿度测量值 → 设定湿度
-        returnHumiXid: prefix + unit + '05',  // 回风湿度值
+        powerXid:         prefix + unit + '01',  // 开关机（控制）
+        settingTempXid:   prefix + unit + '02',  // 设定回风温度
+        settingHumiXid:   prefix + unit + '03',  // 设定回风湿度
+        returnTempXid:    prefix + unit + '04',  // 回风温度值
+        returnHumiXid:    prefix + unit + '05',  // 回风湿度值
+        supplyTempXid:    prefix + unit + '06',  // 送风温度测量值
+        supplyHumiXid:    prefix + unit + '07',  // 送风湿度测量值
+        fanSpeedXid:      prefix + unit + '08',  // 室内风机转速
+        coolingStatusXid: prefix + unit + '23',  // 制冷状态
+        heatingStatusXid: prefix + unit + '22',  // 制热状态
+        dehumStatusXid:   prefix + unit + '25',  // 除湿状态
+        humStatusXid:     prefix + unit + '24',  // 加湿状态
+        alarmStatusXid:   prefix + unit + '26',  // 告警状态
       }
     })
   }
@@ -106,25 +117,40 @@ export const pageBindings = {
         sort: 2,
         bindings: [
           {
-            xid: '04050212',  // UPS1 输出A相负载率
+            xid: '_ups_load_agg_',
             widget: 'metric-card',
             label: '负载率',
             unit: '%',
             alarmThreshold: LOAD_ALARM,
             warningThreshold: LOAD_WARNING,
+            config: {
+              ups1ALoadXid: '04050212', ups1BLoadXid: '04050213', ups1CLoadXid: '04050214',
+              ups2ALoadXid: '04050412', ups2BLoadXid: '04050413', ups2CLoadXid: '04050414',
+              ups3ALoadXid: '04050612', ups3BLoadXid: '04050613', ups3CLoadXid: '04050614',
+            }
           },
           {
-            xid: '04050217',  // 电池容量率
+            xid: '_ups_bat_agg_',
             widget: 'metric-card',
             label: '电池剩余',
             unit: '%',
             warningThreshold: 30,
+            config: {
+              ups1BatXid: '04050217',
+              ups2BatXid: '04050417',
+              ups3BatXid: '04050617',
+            }
           },
           {
-            xid: '04050221',  // 输出A相视在功率
+            xid: '_ups_power_agg_',
             widget: 'metric-card',
             label: '输出功率',
-            unit: 'kVA',
+            unit: 'kW',
+            config: {
+              ups1APwrXid: '04050221', ups1BPwrXid: '04050222', ups1CPwrXid: '04050223',
+              ups2APwrXid: '04050421', ups2BPwrXid: '04050422', ups2CPwrXid: '04050423',
+              ups3APwrXid: '04050621', ups3BPwrXid: '04050622', ups3CPwrXid: '04050623',
+            }
           },
         ]
       },
@@ -137,7 +163,7 @@ export const pageBindings = {
           {
             xid: '00020002',  // 机房温度最大值
             widget: 'metric-card',
-            label: '平均温度',
+            label: '最大温度',
             unit: '°C',
             alarmThreshold: TEMP_ALARM,
             warningThreshold: TEMP_WARNING,
@@ -145,8 +171,8 @@ export const pageBindings = {
           {
             xid: '00020001',  // 机房湿度最大值
             widget: 'metric-card',
-            label: '平均湿度',
-            unit: '%RH',
+            label: '最大湿度',
+            unit: '%',
           },
         ]
       },
@@ -157,23 +183,23 @@ export const pageBindings = {
         name: '机房区域总览',
         zone: 'center',
         sort: 1,
-        // 每个区域：alarm xid 判断状态，temp/humi xid 读取温湿度
+        // 每个区域：alarm xid 判断状态，temp/humi/online/offline/alarmCount xid 读取设备统计
         bindings: [
           {
             xid: '01040000', widget: 'area-card', label: '冷通道1', group: 'floor-plan',
-            config: { type: 'cold-aisle', tempXid: '01022402', humiXid: '01022401' }
+            config: { type: 'cold-aisle', tempXid: '01022402', temp2Xid: '01022502', humiXid: '01022401', humi2Xid: '01022501', onlineXid: '01040001', offlineXid: '01040002', alarmCountXid: '01040003' }
           },
           {
             xid: '02040000', widget: 'area-card', label: '冷通道2', group: 'floor-plan',
-            config: { type: 'cold-aisle', tempXid: '02022602', humiXid: '02022601' }
+            config: { type: 'cold-aisle', tempXid: '02022602', temp2Xid: '02022702', humiXid: '02022601', humi2Xid: '02022701', onlineXid: '02040001', offlineXid: '02040002', alarmCountXid: '02040003' }
           },
           {
             xid: '03040000', widget: 'area-card', label: '冷通道3', group: 'floor-plan',
-            config: { type: 'cold-aisle', tempXid: '03022802', humiXid: '03022801' }
+            config: { type: 'cold-aisle', tempXid: '03022802', temp2Xid: '03022902', humiXid: '03022801', humi2Xid: '03022901', onlineXid: '03040001', offlineXid: '03040002', alarmCountXid: '03040003' }
           },
           {
             xid: '04040000', widget: 'area-card', label: '配电室',  group: 'floor-plan',
-            config: { type: 'power-room', tempXid: '04050220', humiXid: '04050420' }
+            config: { type: 'power-room', tempXid: '04050220', humiXid: '04050420', onlineXid: '04040001', offlineXid: '04040002', alarmCountXid: '04040003' }
           },
         ]
       },
@@ -184,12 +210,12 @@ export const pageBindings = {
         sort: 2,
         bindings: [
           {
-            xid: '04060112', widget: 'trend-chart',
+            xid: '00060002', widget: 'trend-chart',
             label: '总功率', group: 'overview-power-trend', series: '总功率',
             color: '#ff6b6b', config: { unit: 'kW', min: 0 }
           },
           {
-            xid: '04060112', widget: 'trend-chart',
+            xid: '00060003', widget: 'trend-chart',
             label: 'IT功率', group: 'overview-power-trend', series: 'IT功率',
             color: '#5dade2', config: { unit: 'kW', min: 0 }
           },
@@ -224,12 +250,12 @@ export const pageBindings = {
         sort: 0,
         bindings: [
           {
-            xid: '04060112', widget: 'metric-card',
+            xid: '00060003', widget: 'metric-card',
             label: 'IT负载', unit: 'kW',
             config: { size: 'small' }
           },
           {
-            xid: '04060312', widget: 'metric-card',
+            xid: '00060002', widget: 'metric-card',
             label: '总功率', unit: 'kW',
             config: { size: 'small' }
           },
@@ -239,12 +265,12 @@ export const pageBindings = {
         code: 'alarm-list',
         name: '实时告警',
         zone: 'right',
-        sort: 1,
+        sort: 2,
         bindings: [
           {
             xid: '_active_alarms_',  // 特殊标识：活跃告警列表
             widget: 'alarm-list',
-            config: { maxItems: 6 }
+            config: { maxItems: 10, refXid: '0' }
           }
         ]
       },
@@ -252,14 +278,14 @@ export const pageBindings = {
         code: 'device-online-rate',
         name: '设备在线率',
         zone: 'right',
-        sort: 2,
+        sort: 1,
         bindings: [
           {
             xid: 'iot_monitor_device_cnt',
             widget: 'gauge-panel',
             label: '在线率',
             unit: '台',
-            config: gaugeCfg(0, 128, 120, [
+            config: gaugeCfg(0, 128, 90, [
               { pct: 0, color: '#ff3d4f' },
               { pct: 70, color: '#ffc107' },
               { pct: 90, color: '#00e676' }
@@ -274,6 +300,18 @@ export const pageBindings = {
   'cold-aisle-1': {
     name: '冷通道1',
     sections: [
+      // -- 设备统计 --
+      {
+        code: 'device-stats',
+        name: '设备统计',
+        zone: 'left',
+        sort: 0,
+        bindings: [
+          { xid: '01040001', widget: 'metric-card', label: '在线', unit: '台', config: { size: 'small' } },
+          { xid: '01040002', widget: 'metric-card', label: '离线', unit: '台', config: { size: 'small' } },
+          { xid: '01040003', widget: 'metric-card', label: '告警', unit: '个', config: { size: 'small' } },
+        ]
+      },
       // -- 左栏 --
       {
         code: 'temp-sensors',
@@ -281,8 +319,8 @@ export const pageBindings = {
         zone: 'left',
         sort: 1,
         bindings: [
-          { xid: '01022402', widget: 'sensor-row', label: '温感-A', config: { showTemp: true, showHumidity: true } },
-          { xid: '01022502', widget: 'sensor-row', label: '温感-B', config: { showTemp: true, showHumidity: true } },
+          { xid: '01022402', widget: 'sensor-row', label: '温感-A', config: { showTemp: true, showHumidity: true, humiXid: '01022401' } },
+          { xid: '01022502', widget: 'sensor-row', label: '温感-B', config: { showTemp: true, showHumidity: true, humiXid: '01022501' } },
         ]
       },
       {
@@ -291,12 +329,12 @@ export const pageBindings = {
         zone: 'left',
         sort: 3,
         bindings: [
-          { xid: '01013801', widget: 'sensor-row', label: '烟雾探测器-A', config: { showValue: true } },
-          { xid: '01013901', widget: 'sensor-row', label: '烟雾探测器-B', config: { showValue: true } },
-          { xid: '01030101', widget: 'sensor-row', label: '水浸传感器-01', config: { showValue: true } },
-          { xid: '01030201', widget: 'sensor-row', label: '水浸传感器-02', config: { showValue: true } },
-          { xid: '01031501', widget: 'sensor-row', label: '水浸传感器-15', config: { showValue: true } },
-          { xid: '01031601', widget: 'sensor-row', label: '水浸传感器-16', config: { showValue: true } },
+          { xid: '01013801', widget: 'sensor-row', label: '烟雾探测器-A', alarmThreshold: 50, config: { showValue: true } },
+          { xid: '01013901', widget: 'sensor-row', label: '烟雾探测器-B', alarmThreshold: 50, config: { showValue: true } },
+          { xid: '01030101', widget: 'sensor-row', label: '水浸传感器-01', alarmThreshold: 1, config: { showValue: true } },
+          { xid: '01030201', widget: 'sensor-row', label: '水浸传感器-02', alarmThreshold: 1, config: { showValue: true } },
+          { xid: '01031501', widget: 'sensor-row', label: '水浸传感器-15', alarmThreshold: 1, config: { showValue: true } },
+          { xid: '01031601', widget: 'sensor-row', label: '水浸传感器-16', alarmThreshold: 1, config: { showValue: true } },
         ]
       },
 
@@ -350,7 +388,7 @@ export const pageBindings = {
         zone: 'left',
         sort: 4,
         bindings: [
-          { xid: '_active_alarms_', widget: 'alarm-list', config: { maxItems: 4, filter: 'cold-aisle-1' } }
+          { xid: '_active_alarms_', widget: 'alarm-list', config: { maxItems: 4, filter: 'cold-aisle-1', refXid: '01' } }
         ]
       },
     ]
@@ -360,14 +398,26 @@ export const pageBindings = {
   'cold-aisle-2': {
     name: '冷通道2',
     sections: [
+      // -- 设备统计 --
+      {
+        code: 'device-stats',
+        name: '设备统计',
+        zone: 'left',
+        sort: 0,
+        bindings: [
+          { xid: '02040001', widget: 'metric-card', label: '在线', unit: '台', config: { size: 'small' } },
+          { xid: '02040002', widget: 'metric-card', label: '离线', unit: '台', config: { size: 'small' } },
+          { xid: '02040003', widget: 'metric-card', label: '告警', unit: '个', config: { size: 'small' } },
+        ]
+      },
       {
         code: 'temp-sensors',
         name: '温湿度传感器',
         zone: 'left',
         sort: 1,
         bindings: [
-          { xid: '02022602', widget: 'sensor-row', label: '温感-A', config: { showTemp: true, showHumidity: true } },
-          { xid: '02022702', widget: 'sensor-row', label: '温感-B', config: { showTemp: true, showHumidity: true } },
+          { xid: '02022602', widget: 'sensor-row', label: '温感-A', config: { showTemp: true, showHumidity: true, humiXid: '02022601' } },
+          { xid: '02022702', widget: 'sensor-row', label: '温感-B', config: { showTemp: true, showHumidity: true, humiXid: '02022701' } },
         ]
       },
       {
@@ -376,14 +426,14 @@ export const pageBindings = {
         zone: 'left',
         sort: 3,
         bindings: [
-          { xid: '02014001', widget: 'sensor-row', label: '烟雾探测器-A', config: { showValue: true } },
-          { xid: '02014101', widget: 'sensor-row', label: '烟雾探测器-B', config: { showValue: true } },
-          { xid: '02030301', widget: 'sensor-row', label: '水浸传感器-03', config: { showValue: true } },
-          { xid: '02030401', widget: 'sensor-row', label: '水浸传感器-04', config: { showValue: true } },
-          { xid: '02030501', widget: 'sensor-row', label: '水浸传感器-05', config: { showValue: true } },
-          { xid: '02031201', widget: 'sensor-row', label: '水浸传感器-12', config: { showValue: true } },
-          { xid: '02031301', widget: 'sensor-row', label: '水浸传感器-13', config: { showValue: true } },
-          { xid: '02031401', widget: 'sensor-row', label: '水浸传感器-14', config: { showValue: true } },
+          { xid: '02014001', widget: 'sensor-row', label: '烟雾探测器-A', alarmThreshold: 50, config: { showValue: true } },
+          { xid: '02014101', widget: 'sensor-row', label: '烟雾探测器-B', alarmThreshold: 50, config: { showValue: true } },
+          { xid: '02030301', widget: 'sensor-row', label: '水浸传感器-03', alarmThreshold: 1, config: { showValue: true } },
+          { xid: '02030401', widget: 'sensor-row', label: '水浸传感器-04', alarmThreshold: 1, config: { showValue: true } },
+          { xid: '02030501', widget: 'sensor-row', label: '水浸传感器-05', alarmThreshold: 1, config: { showValue: true } },
+          { xid: '02031201', widget: 'sensor-row', label: '水浸传感器-12', alarmThreshold: 1, config: { showValue: true } },
+          { xid: '02031301', widget: 'sensor-row', label: '水浸传感器-13', alarmThreshold: 1, config: { showValue: true } },
+          { xid: '02031401', widget: 'sensor-row', label: '水浸传感器-14', alarmThreshold: 1, config: { showValue: true } },
         ]
       },
       {
@@ -391,7 +441,7 @@ export const pageBindings = {
         name: '精密空调组',
         zone: 'center',
         sort: 1,
-        bindings: genAcCards('0207', 6, 'ac-2', '精密空调2-'),
+        bindings: genAcCards('0207', 6, 'ac-2', '精密空调2-', 5),
       },
       {
         code: 'temp-trend',
@@ -422,7 +472,7 @@ export const pageBindings = {
         name: '通道告警',
         zone: 'left',
         sort: 4,
-        bindings: [{ xid: '_active_alarms_', widget: 'alarm-list', config: { maxItems: 4, filter: 'cold-aisle-2' } }]
+        bindings: [{ xid: '_active_alarms_', widget: 'alarm-list', config: { maxItems: 4, filter: 'cold-aisle-2', refXid: '02' } }]
       },
     ]
   },
@@ -431,14 +481,26 @@ export const pageBindings = {
   'cold-aisle-3': {
     name: '冷通道3',
     sections: [
+      // -- 设备统计 --
+      {
+        code: 'device-stats',
+        name: '设备统计',
+        zone: 'left',
+        sort: 0,
+        bindings: [
+          { xid: '03040001', widget: 'metric-card', label: '在线', unit: '台', config: { size: 'small' } },
+          { xid: '03040002', widget: 'metric-card', label: '离线', unit: '台', config: { size: 'small' } },
+          { xid: '03040003', widget: 'metric-card', label: '告警', unit: '个', config: { size: 'small' } },
+        ]
+      },
       {
         code: 'temp-sensors',
         name: '温湿度传感器',
         zone: 'left',
         sort: 1,
         bindings: [
-          { xid: '03022802', widget: 'sensor-row', label: '温感-A', config: { showTemp: true, showHumidity: true } },
-          { xid: '03022902', widget: 'sensor-row', label: '温感-B', config: { showTemp: true, showHumidity: true } },
+          { xid: '03022802', widget: 'sensor-row', label: '温感-A', config: { showTemp: true, showHumidity: true, humiXid: '03022801' } },
+          { xid: '03022902', widget: 'sensor-row', label: '温感-B', config: { showTemp: true, showHumidity: true, humiXid: '03022901' } },
         ]
       },
       {
@@ -447,14 +509,14 @@ export const pageBindings = {
         zone: 'left',
         sort: 3,
         bindings: [
-          { xid: '03014201', widget: 'sensor-row', label: '烟雾探测器-A', config: { showValue: true } },
-          { xid: '03014301', widget: 'sensor-row', label: '烟雾探测器-B', config: { showValue: true } },
-          { xid: '03030601', widget: 'sensor-row', label: '水浸传感器-06', config: { showValue: true } },
-          { xid: '03030701', widget: 'sensor-row', label: '水浸传感器-07', config: { showValue: true } },
-          { xid: '03030801', widget: 'sensor-row', label: '水浸传感器-08', config: { showValue: true } },
-          { xid: '03030901', widget: 'sensor-row', label: '水浸传感器-09', config: { showValue: true } },
-          { xid: '03031001', widget: 'sensor-row', label: '水浸传感器-10', config: { showValue: true } },
-          { xid: '03031101', widget: 'sensor-row', label: '水浸传感器-11', config: { showValue: true } },
+          { xid: '03014201', widget: 'sensor-row', label: '烟雾探测器-A', alarmThreshold: 50, config: { showValue: true } },
+          { xid: '03014301', widget: 'sensor-row', label: '烟雾探测器-B', alarmThreshold: 50, config: { showValue: true } },
+          { xid: '03030601', widget: 'sensor-row', label: '水浸传感器-06', alarmThreshold: 1, config: { showValue: true } },
+          { xid: '03030701', widget: 'sensor-row', label: '水浸传感器-07', alarmThreshold: 1, config: { showValue: true } },
+          { xid: '03030801', widget: 'sensor-row', label: '水浸传感器-08', alarmThreshold: 1, config: { showValue: true } },
+          { xid: '03030901', widget: 'sensor-row', label: '水浸传感器-09', alarmThreshold: 1, config: { showValue: true } },
+          { xid: '03031001', widget: 'sensor-row', label: '水浸传感器-10', alarmThreshold: 1, config: { showValue: true } },
+          { xid: '03031101', widget: 'sensor-row', label: '水浸传感器-11', alarmThreshold: 1, config: { showValue: true } },
         ]
       },
       {
@@ -462,7 +524,7 @@ export const pageBindings = {
         name: '精密空调组',
         zone: 'center',
         sort: 1,
-        bindings: genAcCards('0307', 6, 'ac-3', '精密空调3-'),
+        bindings: genAcCards('0307', 6, 'ac-3', '精密空调3-', 11),
       },
       {
         code: 'temp-trend',
@@ -493,7 +555,7 @@ export const pageBindings = {
         name: '通道告警',
         zone: 'left',
         sort: 4,
-        bindings: [{ xid: '_active_alarms_', widget: 'alarm-list', config: { maxItems: 4, filter: 'cold-aisle-3' } }]
+        bindings: [{ xid: '_active_alarms_', widget: 'alarm-list', config: { maxItems: 4, filter: 'cold-aisle-3', refXid: '03' } }]
       },
     ]
   },
@@ -502,6 +564,18 @@ export const pageBindings = {
   'power-room': {
     name: '配电室',
     sections: [
+      // -- 设备统计 --
+      {
+        code: 'device-stats',
+        name: '设备统计',
+        zone: 'left',
+        sort: 0,
+        bindings: [
+          { xid: '04040001', widget: 'metric-card', label: '在线', unit: '台', config: { size: 'small' } },
+          { xid: '04040002', widget: 'metric-card', label: '离线', unit: '台', config: { size: 'small' } },
+          { xid: '04040003', widget: 'metric-card', label: '告警', unit: '个', config: { size: 'small' } },
+        ]
+      },
       // -- 左栏：3台UPS --
       {
         code: 'ups-units',
@@ -514,7 +588,7 @@ export const pageBindings = {
             config: {
               phases: { a: '04050212', b: '04050213', c: '04050214' },  // 三相负载率
               inputV:  '04050201', outputV: '04050205', activePower: '04050221',
-              apparentPower: '04050222', pf: '04050222', efficiency: '04050217',
+              apparentPower: '04050222', pf: '04050224', efficiency: '04050225',
               batVoltage: '04050215', batCurrent: '04050209', batCapacity: '04050217',
               batRemain: '04050218', batTemp: '04050219', envTemp: '04050220',
               freq: '04050208',
@@ -525,7 +599,7 @@ export const pageBindings = {
             config: {
               phases: { a: '04050412', b: '04050413', c: '04050414' },  // 三相负载率
               inputV:  '04050401', outputV: '04050405', activePower: '04050421',
-              apparentPower: '04050422', pf: '04050422', efficiency: '04050417',
+              apparentPower: '04050422', pf: '04050424', efficiency: '04050425',
               batVoltage: '04050415', batCurrent: '04050409', batCapacity: '04050417',
               batRemain: '04050418', batTemp: '04050419', envTemp: '04050420',
               freq: '04050408',
@@ -536,7 +610,7 @@ export const pageBindings = {
             config: {
               phases: { a: '04050612', b: '04050613', c: '04050614' },  // 三相负载率
               inputV:  '04050601', outputV: '04050605', activePower: '04050621',
-              apparentPower: '04050622', pf: '04050622', efficiency: '04050617',
+              apparentPower: '04050622', pf: '04050624', efficiency: '04050625',
               batVoltage: '04050615', batCurrent: '04050609', batCapacity: '04050617',
               batRemain: '04050618', batTemp: '04050619', envTemp: '04050620',
               freq: '04050608',
@@ -600,34 +674,24 @@ export const pageBindings = {
       },
       {
         code: 'ups-load-trend',
-        name: '24h UPS总负载率趋势',
+        name: '24h UPS负载率趋势',
         zone: 'center',
         sort: 3,
         bindings: [
-          { xid: '04050212', widget: 'trend-chart', label: 'UPS负载率', unit: '%', config: { color: '#ff9800', height: '140px' } }
+          { xid: '04050212', widget: 'trend-chart', label: 'UPS-1#', group: 'ups-load', series: 'UPS-1#', color: '#ff6b6b', config: { unit: '%' } },
+          { xid: '04050412', widget: 'trend-chart', label: 'UPS-2#', group: 'ups-load', series: 'UPS-2#', color: '#5dade2', config: { unit: '%' } },
+          { xid: '04050612', widget: 'trend-chart', label: 'UPS-3#', group: 'ups-load', series: 'UPS-3#', color: '#00e676', config: { unit: '%' } },
         ]
       },
 
-      // -- 右栏 --
-      {
-        code: 'power-env',
-        name: '配电室环境',
-        zone: 'right',
-        sort: 1,
-        bindings: [
-          { xid: '04050220', widget: 'metric-card', label: '环境温度', unit: '°C', warningThreshold: 28 },
-          { xid: '04050420', widget: 'metric-card', label: '环境温度', unit: '°C', warningThreshold: 28 },
-          { xid: '04050620', widget: 'metric-card', label: '环境温度', unit: '°C', warningThreshold: 28 },
-          { xid: '04040000', widget: 'sensor-row', label: '配电间告警', config: { showValue: true } },
-        ]
-      },
+      // -- 中栏底部：告警 --
       {
         code: 'power-alarms',
         name: '配电室告警',
-        zone: 'right',
-        sort: 2,
+        zone: 'center',
+        sort: 4,
         bindings: [
-          { xid: '_active_alarms_', widget: 'alarm-list', config: { maxItems: 4, compact: true, filter: 'power-room' } }
+          { xid: '_active_alarms_', widget: 'alarm-list', config: { maxItems: 4, compact: true, filter: 'power-room', refXid: '04' } }
         ]
       },
     ]

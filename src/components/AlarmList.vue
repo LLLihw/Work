@@ -1,6 +1,23 @@
 <script setup>
 import StatusBadge from './StatusBadge.vue'
 
+function fmtAlarmTime(t) {
+  if (!t) return ''
+  // ISO 格式: 2026-06-18T10:30:00 → 2026-06-18 10:30:00
+  if (typeof t === 'string' && t.length >= 19) return t.slice(0, 10) + ' ' + t.slice(11, 19)
+  // Unix 时间戳（秒）
+  if (typeof t === 'number' && t > 1000000000) {
+    const d = new Date(t * 1000)
+    return d.toLocaleString('zh-CN', { hour12: false })
+  }
+  // Unix 时间戳（毫秒）
+  if (typeof t === 'number' && t > 100000) {
+    const d = new Date(t)
+    return d.toLocaleString('zh-CN', { hour12: false })
+  }
+  return String(t)
+}
+
 defineProps({
   alarms: {
     type: Array,
@@ -27,10 +44,10 @@ defineProps({
     >
       <StatusBadge :status="alarm.severity" :showText="false" size="small" />
       <div class="alarm-info">
-        <div class="alarm-msg">{{ alarm.message }}</div>
+        <div class="alarm-msg" :title="alarm.message">{{ alarm.message }}</div>
         <div class="alarm-meta">
           <span class="alarm-source">{{ alarm.source }}</span>
-          <span class="alarm-time">{{ alarm.time?.slice(11, 19) || '' }}</span>
+          <span class="alarm-time">{{ fmtAlarmTime(alarm.time) }}</span>
         </div>
       </div>
       <div class="alarm-value" v-if="alarm.value && !compact">

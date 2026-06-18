@@ -37,12 +37,38 @@ const template = `/**
  *
  * 用法:
  *   node server.embed.cjs [port]
- *   默认端口: 8080
+ *   端口优先级: 命令行 > 环境变量 > exe同级config.json > 默认3000
  */
 const http = require('http')
 const path = require('path')
+const fs   = require('fs')
 
-const PORT = parseInt(process.argv[2]) || parseInt(process.env.PORT) || 8080
+// ---- 端口: 命令行 > 环境变量 > 外部 config.json > 默认 3000 ----
+function readPort() {
+  if (process.argv[2]) return parseInt(process.argv[2])
+  if (process.env.PORT) return parseInt(process.env.PORT)
+  const configPath = path.join(path.dirname(process.execPath), 'config.json')
+  try {
+    if (fs.existsSync(configPath)) {
+      const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'))
+      if (cfg.port) return cfg.port
+    }
+  } catch (_) {}
+  return 3000
+}
+const PORT = readPort()
+
+// ---- 查找外部 config.json ----
+function findExternalConfig() {
+  const candidates = [
+    path.join(path.dirname(process.execPath), 'config.json'),
+    path.join(process.cwd(), 'config.json'),
+  ]
+  for (const f of candidates) {
+    if (fs.existsSync(f)) return f
+  }
+  return null
+}
 
 // ---- 内嵌的静态资源 ----
 const ASSETS = ${JSON.stringify(assets, null, 2)}
@@ -96,24 +122,47 @@ function serveFile(res, name) {
 const server = http.createServer((req, res) => {
   let urlPath = req.url.split('?')[0]
 
+  if (urlPath === '/__debug') {
+    const extConfig = findExternalConfig()
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+    res.end(JSON.stringify({ PORT, externalConfig: extConfig, execPath: process.execPath, cwd: process.cwd() }, null, 2))
+    return
+  }
+
   if (urlPath.startsWith('/api/')) {
     res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' })
     res.end('API not available in static mode')
     return
   }
 
+  // config.json: 优先返回外部文件（部署后可修改）
+  if (urlPath === '/config.json') {
+    const extConfig = findExternalConfig()
+    if (extConfig) {
+      console.log('[config] 使用外部配置: ' + extConfig)
+      const data = fs.readFileSync(extConfig)
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+      res.end(data)
+      return
+    }
+  }
+
   if (urlPath === '/') urlPath = '/index.html'
 
-  // 直接尝试文件名匹配
   const assetKey = urlPath.startsWith('/') ? urlPath.slice(1) : urlPath
   serveFile(res, assetKey)
 })
 
 server.listen(PORT, () => {
   const count = Object.keys(ASSETS).length
-  console.log(\`\\n  dcim-display server running at:\`)
-  console.log(\`  http://localhost:\${PORT}/\`)
-  console.log(\`  Embedded \${count} asset files\\n\`)
+  console.log('\\n  dcim-display server running at:')
+  console.log('  http://localhost:' + PORT + '/')
+  console.log('  Embedded ' + count + ' asset files\\n')
+  const extConfig = findExternalConfig()
+  if (extConfig) {
+    console.log('[config] 外部配置: ' + extConfig)
+    console.log('[config] 端口来源: config.json (port=' + PORT + ')\\n')
+  }
 })
 `
 

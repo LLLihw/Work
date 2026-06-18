@@ -11,7 +11,28 @@ const http = require('http')
 const fs   = require('fs')
 const path = require('path')
 
-const PORT = parseInt(process.argv[2]) || parseInt(process.env.PORT) || 8080
+// 端口优先级: 命令行参数 > 环境变量 > 外部 config.json > 默认 3000
+function readPort() {
+  if (process.argv[2]) return parseInt(process.argv[2])
+  if (process.env.PORT) return parseInt(process.env.PORT)
+  // 尝试读外部 config.json
+  const configPath = path.join(path.dirname(process.execPath), 'config.json')
+  try {
+    if (fs.existsSync(configPath)) {
+      const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'))
+      if (cfg.port) return cfg.port
+    }
+  } catch (_) {}
+  const cwdConfig = path.join(process.cwd(), 'config.json')
+  try {
+    if (fs.existsSync(cwdConfig)) {
+      const cfg = JSON.parse(fs.readFileSync(cwdConfig, 'utf8'))
+      if (cfg.port) return cfg.port
+    }
+  } catch (_) {}
+  return 3000
+}
+const PORT = readPort()
 
 // ---- 静态资源根目录 ----
 // pkg 打包后 __dirname 是虚拟路径，文件在 /snapshot/.../dist/
@@ -68,11 +89,24 @@ function serveFile(res, filePath) {
   })
 }
 
+// 查找外部 config.json（exe 同级 / 当前目录）
+function findExternalConfig() {
+  const candidates = [
+    path.join(path.dirname(process.execPath), 'config.json'),  // exe 同级
+    path.join(process.cwd(), 'config.json'),                    // 当前目录
+  ]
+  for (const f of candidates) {
+    if (fs.existsSync(f)) return f
+  }
+  return null
+}
+
 const server = http.createServer((req, res) => {
   let urlPath = req.url.split('?')[0]
 
-  // 诊断端点：检查静态资源是否可访问
+  // 诊断端点
   if (urlPath === '/__debug') {
+    const extConfig = findExternalConfig()
     const info = {
       root: ROOT,
       exists: fs.existsSync(ROOT),
@@ -80,6 +114,7 @@ const server = http.createServer((req, res) => {
       dirname: __dirname,
       cwd: process.cwd(),
       execPath: process.execPath,
+      externalConfig: extConfig,
     }
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
     res.end(JSON.stringify(info, null, 2))
@@ -90,6 +125,16 @@ const server = http.createServer((req, res) => {
     res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' })
     res.end('API not available in static mode')
     return
+  }
+
+  // config.json 优先读外部文件（部署后可修改）
+  if (urlPath === '/config.json') {
+    const extConfig = findExternalConfig()
+    if (extConfig) {
+      console.log(`[config] 使用外部配置: ${extConfig}`)
+      serveFile(res, extConfig)
+      return
+    }
   }
 
   if (urlPath === '/') urlPath = '/index.html'

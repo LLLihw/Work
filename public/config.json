@@ -1,0 +1,7 @@
+{
+  "port": 3000,
+  "apiBase": "http://197.190.3.1:8888/public",
+  "refreshInterval": 10000,
+  "mock": false
+}
+

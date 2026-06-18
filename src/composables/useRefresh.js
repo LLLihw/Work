@@ -10,6 +10,11 @@ export const REFRESH_OPTIONS = [
   { label: '1min', value: 60000 }
 ]
 
+/** 供 config.json 加载时调用 */
+export function setRefreshInterval(ms) {
+  interval.value = ms
+}
+
 export function useRefreshInterval() {
   function getInterval() {
     return interval.value

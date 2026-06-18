@@ -29,7 +29,7 @@
   --status-normal: #00e676;
   --status-warning: #ffc107;
   --status-alarm: #ff3d4f;
-  --status-offline: #666;
+  --status-offline: #ffc107;
 
   --font-digital: 'Consolas', 'Courier New', 'Microsoft YaHei', monospace;
   --font-body: 'Microsoft YaHei', 'PingFang SC', 'Helvetica Neue', sans-serif;
@@ -203,10 +203,10 @@ body::before {
 }
 
 /* --- 状态颜色 --- */
-.status-normal { color: var(--status-normal); }
-.status-warning { color: var(--status-warning); }
-.status-alarm { color: var(--status-alarm); }
-.status-offline { color: var(--status-offline); }
+.status-normal { color: var(--status-normal) !important; }
+.status-warning { color: var(--status-warning) !important; }
+.status-alarm { color: var(--status-alarm) !important; }
+.status-offline { color: var(--status-offline) !important; }
 
 /* --- 闪烁动画（告警用） --- */
 @keyframes blink {

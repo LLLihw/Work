@@ -55,7 +55,8 @@ export function usePageData(pageCodeOrRef) {
   function digXidsToList(obj, list) {
     if (!obj) return
     if (typeof obj === 'string' && !obj.startsWith('_') && obj.length > 4 && !list.includes(obj)) {
-      list.push(obj)
+      // 只收集纯数字 xid，过滤掉 type 标签等非 xid 字符串
+      if (/^\d+$/.test(obj)) list.push(obj)
     } else if (Array.isArray(obj)) {
       obj.forEach(v => digXidsToList(v, list))
     } else if (typeof obj === 'object') {
@@ -138,10 +139,20 @@ export function usePageData(pageCodeOrRef) {
         }
       }
 
+      // 从告警 section 中提取 refXid 用于区域过滤
+      let alarmRefXid = null
+      for (const sec of cfg.sections) {
+        const alarmB = sec.bindings.find(b => b.xid === '_active_alarms_')
+        if (alarmB?.config?.refXid) {
+          alarmRefXid = alarmB.config.refXid
+          break
+        }
+      }
+
       // 并行: 实时值 + 告警
       const [valuesMap, alarms] = await Promise.all([
         realtimeXids.length > 0 ? fetchPointValues(realtimeXids) : Promise.resolve({}),
-        fetchActiveAlarms()
+        fetchActiveAlarms(alarmRefXid)
       ])
       alarmData.value = alarms
 

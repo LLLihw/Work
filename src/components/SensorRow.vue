@@ -19,10 +19,10 @@ defineProps({
     <span class="sensor-name">{{ sensor.name }}</span>
     <div class="sensor-values">
       <span v-if="showTemp && sensor.temperature !== undefined" class="sensor-temp">
-        {{ sensor.temperature }}°C
+        {{ $fmtVal(sensor.temperature, 2, '°C') }}
       </span>
       <span v-if="showHumidity && sensor.humidity !== undefined" class="sensor-humi">
-        {{ sensor.humidity }}%RH
+        {{ $fmtVal(sensor.humidity, 2, '%RH') }}
       </span>
       <span v-if="showValue && sensor.value !== undefined" class="sensor-val">
         {{ sensor.value }}
@@ -82,4 +82,6 @@ defineProps({
   font-size: 14px;
   color: var(--text-primary);
 }
+.sensor-row.status-normal .sensor-val { color: var(--color-green); font-weight: 600; }
+.sensor-row.status-alarm .sensor-val { color: var(--color-red); font-weight: 600; }
 </style>

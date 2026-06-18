@@ -70,11 +70,11 @@ function getIcon(type) {
           <StatusBadge :status="area.status" size="small" :showText="false" />
         </div>
         <div class="area-metrics">
-          <div class="area-metric">
+          <div v-if="area.temp !== null" class="area-metric">
             <span class="am-label">温度</span>
             <span class="am-value">{{ area.temp }}°C</span>
           </div>
-          <div class="area-metric">
+          <div v-if="area.humidity !== null" class="area-metric">
             <span class="am-label">湿度</span>
             <span class="am-value">{{ area.humidity }}%</span>
           </div>

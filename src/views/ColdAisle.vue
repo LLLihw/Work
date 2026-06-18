@@ -21,7 +21,7 @@ const avgTemp = computed(() => {
     .map(b => Number(b._value))
     .filter(v => !isNaN(v))
   if (temps.length === 0) return '--'
-  return (temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(1)
+  return (temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(2)
 })
 
 // 通道状态
@@ -50,6 +50,25 @@ const tempTrendData = computed(() => {
 function findSection(code) {
   return sections.value.find(s => s.code === code)
 }
+
+// 设备统计（从 device-stats section 读取，API 无数据时兜底 32 台）
+const deviceStats = computed(() => {
+  const sec = findSection('device-stats')
+  if (!sec) return { online: 32, offline: 0, alarm: 0, total: 32 }
+  let online = 0, offline = 0, alarm = 0
+  for (const b of sec.bindings) {
+    const v = Number(b._value)
+    if (isNaN(v)) continue
+    if (b.label === '在线') online = v
+    else if (b.label === '离线') offline = v
+    else if (b.label === '告警') alarm = v
+  }
+  // API 无数据时使用默认值
+  if (online === 0 && offline === 0) {
+    return { online: 32, offline: 0, alarm: 0, total: 32 }
+  }
+  return { online, offline, alarm, total: online + offline }
+})
 </script>
 
 <template>
@@ -64,12 +83,30 @@ function findSection(code) {
       <div class="status-bar">
         <span class="aisle-title">{{ page.name }}</span>
         <StatusBadge :status="aisleStatus" size="large" />
+        <div class="quick-stats">
+          <div class="qs-item">
+            <span class="qs-label">设备总数</span>
+            <span class="qs-value">{{ deviceStats.total }}</span>
+          </div>
+          <div class="qs-item">
+            <span class="qs-label">在线</span>
+            <span class="qs-value status-normal">{{ deviceStats.online }}</span>
+          </div>
+          <div class="qs-item">
+            <span class="qs-label">离线</span>
+            <span class="qs-value status-offline">{{ deviceStats.offline }}</span>
+          </div>
+          <div class="qs-item">
+            <span class="qs-label">告警</span>
+            <span class="qs-value status-alarm blink">{{ deviceStats.alarm }}</span>
+          </div>
+        </div>
       </div>
 
       <div class="page-grid cold-grid">
         <!-- 左栏 -->
         <div class="left-col">
-          <div v-for="section in zones.left" :key="section.code"
+          <div v-for="section in zones.left.filter(s => s.code !== 'device-stats')" :key="section.code"
                class="panel panel-decorated"
                :class="(section.code === 'env-safety' || section.code === 'aisle-alarms') ? 'flex-1-panel' : ''">
             <div class="corner-bl"></div><div class="corner-tr"></div>
@@ -251,6 +288,28 @@ function findSection(code) {
   grid-template-rows: 1fr;
   flex: 1;
   min-height: 0;
+}
+
+.status-bar .quick-stats {
+  display: flex;
+  margin-left: auto;
+}
+.status-bar .quick-stats > * + * { margin-left: 20px; }
+.status-bar .qs-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.status-bar .qs-item > * + * { margin-top: 2px; }
+.status-bar .qs-label {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.status-bar .qs-value {
+  font-family: var(--font-digital);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-accent);
 }
 
 .left-col, .center-col, .right-col {

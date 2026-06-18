@@ -16,40 +16,132 @@ const systemStatus = computed(() => {
   return 'normal'
 })
 
-const STATUS_LABELS = { normal: '系统正常', warning: '系统告警', alarm: '系统故障' }
+const STATUS_LABELS = { normal: '正常', warning: '告警', alarm: '告警' }
 
-// 设备统计（从数据点推断）
+// 各区域设备默认值（API 无数据时兜底）
+const AREA_DEFAULTS = {
+  '冷通道1': { online: 32, offline: 0, alarm: 0 },
+  '冷通道2': { online: 32, offline: 0, alarm: 0 },
+  '冷通道3': { online: 32, offline: 0, alarm: 0 },
+  '配电室':  { online: 7,  offline: 0, alarm: 0 },
+}
+
+// 设备统计（聚合4个区域：冷通道1/2/3 + 配电室）
 const deviceStats = computed(() => {
-  // 尝试从数据点获取：iot_monitor_device_cnt
-  const sec = sections.value.find(s => s.code === 'device-online-rate')
-  const binding = sec?.bindings?.find(b => b.xid === 'iot_monitor_device_cnt')
-  const online = binding?._value || 128
-  const total = 128
-  const alarmCount = alarmData.value?.length || 0
-  const offlineCount = Math.max(0, total - online - alarmCount)
-  return { total, online: online - alarmCount, offline: Math.max(0, offlineCount), alarm: alarmCount }
+  const floorSec = sections.value.find(s => s.code === 'floor-plan')
+  let online = 0, offline = 0, alarm = 0
+  if (floorSec) {
+    for (const b of floorSec.bindings) {
+      const def = AREA_DEFAULTS[b.label] || { online: 0, offline: 0, alarm: 0 }
+      const on = Number(b._onlineValue)
+      const off = Number(b._offlineValue)
+      const al = Number(b._alarmCountValue)
+      online += isNaN(on) ? def.online : on
+      offline += isNaN(off) ? def.offline : off
+      alarm += isNaN(al) ? def.alarm : al
+    }
+  }
+  const total = online + offline
+  return { total, online, offline, alarm }
 })
 
-// FloorPlan 区域数据（从 area-card bindings 读取 temp/humi 子xid 解析值）
+// FloorPlan 区域数据（双传感器取最高温度、最高湿度，单传感器直接用）
 const floorAreas = computed(() => {
   const sec = sections.value.find(s => s.code === 'floor-plan')
   if (!sec) return []
-  return (sec.bindings || []).map((b, i) => ({
-    id: i + 1,
-    name: b.label || '',
-    type: (b.config && b.config.type) || (i < 3 ? 'cold-aisle' : 'power-room'),
-    status: b._status || 'normal',
-    temp: b._tempValue != null ? b._tempValue : '--',
-    humidity: b._humiValue != null ? b._humiValue : '--',
-    deviceCount: 32,
-    alarmCount: b._status === 'alarm' ? 1 : 0,
-  }))
+  return (sec.bindings || []).map((b, i) => {
+    const isPowerRoom = (b.config && b.config.type) === 'power-room' || b.label === '配电室'
+    const def = AREA_DEFAULTS[b.label] || { online: 0, offline: 0, alarm: 0 }
+
+    // 温度（配电室不展示）
+    const t1 = !isPowerRoom && b._tempValue != null ? Number(b._tempValue) : NaN
+    const t2 = !isPowerRoom && b._temp2Value != null ? Number(b._temp2Value) : NaN
+    const temp = isPowerRoom ? null
+      : isNaN(t1) && isNaN(t2) ? '--'
+      : isNaN(t2) ? t1.toFixed(2)
+      : isNaN(t1) ? t2.toFixed(2)
+      : Math.max(t1, t2).toFixed(2)
+
+    // 湿度（配电室不展示）
+    const h1 = !isPowerRoom && b._humiValue != null ? Number(b._humiValue) : NaN
+    const h2 = !isPowerRoom && b._humi2Value != null ? Number(b._humi2Value) : NaN
+    const humidity = isPowerRoom ? null
+      : isNaN(h1) && isNaN(h2) ? '--'
+      : isNaN(h2) ? h1.toFixed(2)
+      : isNaN(h1) ? h2.toFixed(2)
+      : ((h1 + h2) / 2).toFixed(2)
+
+    // 设备台数：在线+离线，API 无数据兜底
+    const on = Number(b._onlineValue)
+    const off = Number(b._offlineValue)
+    const onlineVal = isNaN(on) ? def.online : on
+    const offlineVal = isNaN(off) ? def.offline : off
+    const deviceCount = onlineVal + offlineVal
+
+    return {
+      id: i + 1,
+      name: b.label || '',
+      type: (b.config && b.config.type) || (i < 3 ? 'cold-aisle' : 'power-room'),
+      status: b._status || 'normal',
+      temp,
+      humidity,
+      deviceCount,
+      alarmCount: Number(b._alarmCountValue) || 0,
+    }
+  })
 })
 
 // 查找 section 的辅助函数
 function findSection(code) {
   return sections.value.find(s => s.code === code)
 }
+
+// UPS 聚合数据：负载率取最大值、电池剩余取最小值、输出功率累加三相
+const upsAggregated = computed(() => {
+  const sec = findSection('ups-status')
+  if (!sec) return { load: '--', battery: '--', power: '--' }
+
+  const loadB = sec.bindings.find(b => b.label === '负载率')
+  const batB = sec.bindings.find(b => b.label === '电池剩余')
+  const powerB = sec.bindings.find(b => b.label === '输出功率')
+
+  // 负载率：3台UPS × 3相 = 9个点，取最大值
+  let maxLoad = 0, hasLoad = false
+  if (loadB) {
+    for (const u of [1, 2, 3]) {
+      for (const ph of ['A', 'B', 'C']) {
+        const v = Number(loadB['_ups' + u + ph + 'LoadValue'])
+        if (!isNaN(v)) { maxLoad = Math.max(maxLoad, v); hasLoad = true }
+      }
+    }
+  }
+
+  // 电池剩余：3台UPS，取最小值
+  let minBat = 100, hasBat = false
+  if (batB) {
+    for (const u of [1, 2, 3]) {
+      const v = Number(batB['_ups' + u + 'BatValue'])
+      if (!isNaN(v)) { minBat = Math.min(minBat, v); hasBat = true }
+    }
+  }
+
+  // 输出功率：3台UPS × 3相 = 9个点，累加
+  let totalPower = 0, hasPower = false
+  if (powerB) {
+    for (const u of [1, 2, 3]) {
+      for (const ph of ['A', 'B', 'C']) {
+        const v = Number(powerB['_ups' + u + ph + 'PwrValue'])
+        if (!isNaN(v)) { totalPower += v; hasPower = true }
+      }
+    }
+  }
+
+  return {
+    load: hasLoad ? maxLoad.toFixed(2) : '--',
+    battery: hasBat ? minBat.toFixed(2) : '--',
+    power: hasPower ? totalPower.toFixed(2) : '--',
+  }
+})
 
 // 24h 功率趋势 — 合并为单图多系列
 const powerTrendSeriesList = computed(() => {
@@ -98,9 +190,9 @@ const pueData = computed(() => {
     if (pue > 2.0) { status = 'alarm'; statusLabel = '较差' }
     else if (pue > 1.6) { status = 'warning'; statusLabel = '一般' }
     else if (pue > 1.2) { statusLabel = '良好' }
-    return { pue: pueStr, itPower: itPower.toFixed(1), totalPower: totalPower.toFixed(1), status, statusLabel }
+    return { pue: pueStr, itPower: itPower.toFixed(2), totalPower: totalPower.toFixed(2), status, statusLabel }
   }
-  return { pue: '--', itPower: itPower?.toFixed(1) || '--', totalPower: totalPower?.toFixed(1) || '--', status: 'normal', statusLabel: '--' }
+  return { pue: '--', itPower: itPower?.toFixed(2) || '--', totalPower: totalPower?.toFixed(2) || '--', status: 'normal', statusLabel: '--' }
 })
 </script>
 
@@ -115,6 +207,7 @@ const pueData = computed(() => {
     <template v-if="!loading && page">
       <!-- 顶部状态栏 -->
       <div class="status-bar">
+        <span class="overview-title">动环总览</span>
         <StatusBadge :status="systemStatus" size="large" :text="STATUS_LABELS[systemStatus]" />
         <div class="quick-stats">
           <div class="qs-item">
@@ -134,7 +227,6 @@ const pueData = computed(() => {
             <span class="qs-value status-alarm blink">{{ deviceStats.alarm }}</span>
           </div>
         </div>
-        <div class="status-right"></div>
       </div>
 
       <!-- 主体三栏 -->
@@ -161,21 +253,23 @@ const pueData = computed(() => {
               </div>
               <div class="data-row">
                 <span class="data-label">负载率</span>
-                <span class="data-value">{{ section.bindings[0]?._value != null ? ((Number(section.bindings[0]._value) / (section.bindings[0]?.config?.max || 200)) * 100).toFixed(1) : '--' }}%</span>
+                <span class="data-value">{{ section.bindings[0]?._value != null ? ((Number(section.bindings[0]._value) / (section.bindings[0]?.config?.max || 200)) * 100).toFixed(2) : '--' }}%</span>
               </div>
             </template>
 
-            <!-- UPS 状态：多指标卡片 -->
+            <!-- UPS 状态：多指标卡片（聚合3台UPS数据） -->
             <template v-else-if="section.code === 'ups-status'">
               <div class="ups-summary">
-                <div class="ups-status-row" v-if="section.bindings[0]">
-                  <span class="data-label">运行模式</span>
-                  <StatusBadge :status="section.bindings[0]._status || 'normal'" />
-                </div>
                 <DynamicWidget
                   v-for="b in section.bindings"
                   :key="b.xid"
-                  :binding="b"
+                  :binding="{
+                    ...b,
+                    _value: b.label === '负载率' ? upsAggregated.load
+                          : b.label === '电池剩余' ? upsAggregated.battery
+                          : b.label === '输出功率' ? upsAggregated.power
+                          : b._value
+                  }"
                   :sectionBindings="section.bindings"
                 />
               </div>
@@ -186,15 +280,15 @@ const pueData = computed(() => {
               <div class="env-overview">
                 <div class="env-row">
                   <div class="env-item">
-                    <span class="env-label">平均温度</span>
+                    <span class="env-label">最大温度</span>
                     <span class="value-medium">
-                      {{ envData['00020002']?.value ?? '--' }}<span class="value-unit">°C</span>
+                      {{ $fmtVal(envData['00020002']?.value, 2, '°C') }}
                     </span>
                   </div>
                   <div class="env-item">
-                    <span class="env-label">平均湿度</span>
+                    <span class="env-label">最大湿度</span>
                     <span class="value-medium">
-                      {{ envData['00020001']?.value ?? '--' }}<span class="value-unit">%RH</span>
+                      {{ $fmtVal(envData['00020001']?.value, 2, '%') }}
                     </span>
                   </div>
                 </div>
@@ -254,7 +348,7 @@ const pueData = computed(() => {
         <div class="right-col">
           <div v-for="section in zones.right" :key="section.code"
                class="panel panel-decorated"
-               :style="(section.code === 'alarm-list' || section.code === 'device-online-rate') ? { flex: 1 } : {}">
+               :style="section.code === 'alarm-list' ? { flex: 1 } : {}">
             <div class="corner-bl"></div><div class="corner-tr"></div>
             <div class="panel-title">{{ section.name }}</div>
 
@@ -291,17 +385,21 @@ const pueData = computed(() => {
 
             <!-- 设备在线率 -->
             <template v-else-if="section.code === 'device-online-rate'">
-              <div class="flex-center" style="padding:8px 0">
+              <div class="flex-center" style="padding:2px 0">
                 <DynamicWidget
                   v-for="b in section.bindings"
                   :key="b.xid"
-                  :binding="{ ...b, _value: deviceStats.online }"
+                  :binding="{
+                    ...b,
+                    _value: deviceStats.online,
+                    config: { ...b.config, max: deviceStats.total || 1 }
+                  }"
                   :sectionBindings="section.bindings"
                 />
               </div>
               <div class="data-row">
                 <span class="data-label">在线率</span>
-                <span class="data-value">{{ ((deviceStats.online / deviceStats.total) * 100).toFixed(1) }}%</span>
+                <span class="data-value">{{ deviceStats.total > 0 ? ((deviceStats.online / deviceStats.total) * 100).toFixed(1) : '--' }}%</span>
               </div>
             </template>
 
@@ -356,10 +454,16 @@ const pueData = computed(() => {
   border-radius: var(--radius-md);
   flex-shrink: 0;
 }
-.status-bar > * + * { margin-left: 20px; }
+.status-bar > * + * { margin-left: 16px; }
+.overview-title {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: 4px;
+}
 .quick-stats {
   display: flex;
-  margin-left: 20px;
+  margin-left: auto;
 }
 .quick-stats > * + * { margin-left: 16px; }
 .qs-item {
@@ -400,15 +504,29 @@ const pueData = computed(() => {
 .env-overview {
   display: flex;
   flex-direction: column;
+  padding: 8px 0;
 }
-.env-overview > * + * { margin-top: 4px; }
+.env-overview > * + * { margin-top: 10px; }
 .env-row {
   display: flex;
   margin-bottom: 8px;
 }
-.env-row > * + * { margin-left: 16px; }
+.env-row > * + * { margin-left: 20px; }
 .env-row > * {
   flex: 1;
+}
+.env-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 8px;
+  background: var(--bg-widget);
+  border-radius: var(--radius-sm);
+}
+.env-item > * + * { margin-top: 6px; }
+.env-label {
+  font-size: 14px;
+  color: var(--text-muted);
 }
 
 /* 趋势多系列 */
