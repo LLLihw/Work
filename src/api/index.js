@@ -441,6 +441,58 @@ export async function fetchActiveAlarms(refXid) {
   })
 }
 
+/** 每日告警趋势 — POST /event/daily-alarm-count */
+export async function fetchDailyAlarmCount(range = '30d') {
+  if (MOCK) {
+    await sleep(150)
+    const points = []
+    const now = new Date()
+    for (let d = 29; d >= 0; d--) {
+      const date = new Date(now)
+      date.setDate(date.getDate() - d)
+      const month = String(date.getMonth() + 1).padStart(2, '0')
+      const day = String(date.getDate()).padStart(2, '0')
+      points.push({ time: `${month}-${day}`, value: Math.floor(Math.random() * 12) })
+    }
+    return { range, points }
+  }
+  const now = new Date()
+  const end = new Date(now)
+  end.setDate(end.getDate() + 1)
+  const endTs = end.toISOString().slice(0, 10)
+  const start = new Date(now)
+  start.setDate(start.getDate() - 30)
+  const startTs = start.toISOString().slice(0, 10)
+  const body = { startTs, endTs }
+  return http.post('/event/daily-alarm-count', body).then(r => {
+    const data = r.data?.data || r.data || []
+    const arr = Array.isArray(data) ? data : []
+    // 构建日期→值的映射
+    const valueMap = {}
+    for (const p of arr) {
+      const date = (p.date || p.time || p.ts || '').slice(0, 10)
+      valueMap[date] = p.count ?? p.value ?? p.cnt ?? 0
+    }
+    // 补全30天，缺失的填0（不含 endTs 当天）
+    const points = []
+    const cur = new Date(startTs)
+    while (cur.toISOString().slice(0, 10) < endTs) {
+      const d = cur.toISOString().slice(0, 10)
+      const month = String(cur.getMonth() + 1).padStart(2, '0')
+      const day = String(cur.getDate()).padStart(2, '0')
+      points.push({
+        time: `${month}-${day}`,
+        value: valueMap[d] ?? 0
+      })
+      cur.setDate(cur.getDate() + 1)
+    }
+    return { range, points }
+  }).catch(err => {
+    console.error('[fetchDailyAlarmCount] 请求失败:', err.message || err)
+    return { range, points: [] }
+  })
+}
+
 export async function fetchAlarmHistory(range = '24h') {
   if (MOCK) {
     return Array.from({ length: 20 }, (_, i) => ({

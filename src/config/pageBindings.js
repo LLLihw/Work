@@ -100,7 +100,7 @@ export const pageBindings = {
         sort: 1,
         bindings: [
           {
-            xid: '04060112',
+            xid: '_ups_total_power_',
             widget: 'gauge-panel',
             label: '实时功率',
             unit: 'kW',
@@ -631,7 +631,7 @@ export const pageBindings = {
             config: {
               vA: '04060101', vB: '04060102', vC: '04060103',
               activePower: '04060112', reactivePower: '04060113', pf: '04060115',
-              branches: [],
+              energy: '04060119', branches: [],
             }
           },
           {
@@ -639,7 +639,7 @@ export const pageBindings = {
             config: {
               vA: '04060301', vB: '04060302', vC: '04060303',
               activePower: '04060312', reactivePower: '04060313', pf: '04060315',
-              branches: [],
+              energy: '04060319', branches: [],
             }
           },
           {
@@ -647,7 +647,7 @@ export const pageBindings = {
             config: {
               vA: '04060501', vB: '04060502', vC: '04060503',
               activePower: '04060512', reactivePower: '04060513', pf: '04060515',
-              branches: [],
+              energy: '04060519', branches: [],
             }
           },
           {
@@ -655,7 +655,7 @@ export const pageBindings = {
             config: {
               vA: '04060701', vB: '04060702', vC: '04060703',
               activePower: '04060712', reactivePower: '04060713', pf: '04060715',
-              branches: [],
+              energy: '04060719', branches: [],
             }
           },
         ]

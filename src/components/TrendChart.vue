@@ -94,7 +94,8 @@ function buildOption() {
     const timeData = (props.seriesList[0].data || []).map(d => {
       const t = d.time || d.date || ''
       if (t.length > 16) return t.slice(5, 16).replace('T', ' ')
-      return t.slice(5, 16)
+      if (t.length >= 10) return t.slice(5, 10)
+      return t  // 短格式直接使用，如 "06/18"
     })
     const colors = ['#ff6b6b', '#5dade2', '#00e676', '#ffc107', '#ff9800', '#00d4ff']
     return {
@@ -142,7 +143,8 @@ function buildOption() {
   const timeData = props.data.map(d => {
     const t = d.time || d.date || ''
     if (t.length > 16) return t.slice(5, 16).replace('T', ' ')
-    return t.slice(5, 16)
+    if (t.length >= 10) return t.slice(5, 10)
+    return t  // 短格式直接使用，如 "06/18"
   })
 
   const series = [{

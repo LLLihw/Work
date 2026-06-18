@@ -305,7 +305,7 @@ function acModes(b) {
     <div class="corner-bl"></div><div class="corner-tr"></div>
     <div class="pdu-card-hd">
       <span class="pdu-name">{{ binding.label }}</span>
-      <StatusBadge :status="binding._status || 'normal'" :showText="false" size="small" />
+      <StatusBadge :status="binding._status || 'normal'" size="small" />
     </div>
     <div class="pdu-input-row-dyn">
       <span class="pdu-phase-tag">A相 {{ $fmtVal(binding._vA, 2, 'V') }}</span>
@@ -316,6 +316,7 @@ function acModes(b) {
       <div class="pp-item"><span class="pp-label">有功</span><span class="pp-val">{{ $fmtVal(binding._activePower, 2, 'kW') }}</span></div>
       <div class="pp-item"><span class="pp-label">无功</span><span class="pp-val">{{ $fmtVal(binding._reactivePower, 2, 'kvar') }}</span></div>
       <div class="pp-item"><span class="pp-label">总功率因素</span><span class="pp-val">{{ $fmtVal(binding._pf, 2) }}</span></div>
+      <div class="pp-item"><span class="pp-label">总电能</span><span class="pp-val">{{ $fmtVal(binding._energy, 2, 'kWh') }}</span></div>
     </div>
     <!-- 支路简表 -->
     <div class="pdu-br-mini">

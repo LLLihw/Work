@@ -1,6 +1,6 @@
 import { ref, computed, onMounted, onUnmounted, watch, isRef, toValue } from 'vue'
 import { getPageConfig, collectXids } from '../config/pageBindings.js'
-import { fetchPointValues, fetchPointHistory, fetchActiveAlarms } from '../api/index.js'
+import { fetchPointValues, fetchPointHistory, fetchActiveAlarms, fetchDailyAlarmCount } from '../api/index.js'
 import { useRefreshInterval } from './useRefresh.js'
 
 /**
@@ -100,26 +100,6 @@ export function usePageData(pageCodeOrRef) {
     return 'normal'
   }
 
-  function generateAlarmTrend(range = '24h') {
-    if (range === '30d') {
-      const points = []
-      const now = new Date()
-      for (let d = 29; d >= 0; d--) {
-        const date = new Date(now)
-        date.setDate(date.getDate() - d)
-        const month = String(date.getMonth() + 1).padStart(2, '0')
-        const day = String(date.getDate()).padStart(2, '0')
-        points.push({ time: `${month}/${day}`, value: Math.floor(Math.random() * 12) })
-      }
-      return points
-    }
-    const points = []
-    for (let h = 0; h < 24; h++) {
-      points.push({ time: `${h}:00`, value: Math.floor(Math.random() * 8) })
-    }
-    return points
-  }
-
   // ---- 核心数据加载 ----
   async function loadData() {
     const cfg = page.value
@@ -149,10 +129,19 @@ export function usePageData(pageCodeOrRef) {
         }
       }
 
-      // 并行: 实时值 + 告警
-      const [valuesMap, alarms] = await Promise.all([
+      // 并行: 实时值 + 告警 + 每日告警趋势
+      let alarmTrendPromise = Promise.resolve({ points: [] })
+      for (const sec of cfg.sections) {
+        const trendB = sec.bindings.find(b => b.xid === '_alarm_trend_')
+        if (trendB) {
+          alarmTrendPromise = fetchDailyAlarmCount((trendB.config && trendB.config.range) || '30d')
+          break
+        }
+      }
+      const [valuesMap, alarms, alarmTrendMap] = await Promise.all([
         realtimeXids.length > 0 ? fetchPointValues(realtimeXids) : Promise.resolve({}),
-        fetchActiveAlarms(alarmRefXid)
+        fetchActiveAlarms(alarmRefXid),
+        alarmTrendPromise
       ])
       alarmData.value = alarms
 
@@ -185,7 +174,7 @@ export function usePageData(pageCodeOrRef) {
             }
           }
           if (b.xid === '_alarm_trend_') {
-            b._history = generateAlarmTrend((b.config && b.config.range) || '24h')
+            b._history = alarmTrendMap.points || []
           }
           // 解析 config 中的子 xid（如 tempXid, humiXid），将值挂到 binding 上
           // 同时解析复合组件（ups-card, pdu-card 等）的 config 子 xid

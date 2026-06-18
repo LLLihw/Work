@@ -237,13 +237,13 @@ const pueData = computed(() => {
             <div class="corner-bl"></div><div class="corner-tr"></div>
             <div class="panel-title">{{ section.name }}</div>
 
-            <!-- 总功耗：仪表盘 + 数据行 -->
+            <!-- 总功耗：仪表盘 + 数据行（使用UPS聚合输出功率） -->
             <template v-if="section.code === 'total-power-gauge'">
               <div class="flex-center" style="padding:8px 0">
                 <DynamicWidget
                   v-for="b in section.bindings"
                   :key="b.xid"
-                  :binding="b"
+                  :binding="{ ...b, _value: Number(upsAggregated.power) || 0 }"
                   :sectionBindings="section.bindings"
                 />
               </div>
@@ -253,7 +253,7 @@ const pueData = computed(() => {
               </div>
               <div class="data-row">
                 <span class="data-label">负载率</span>
-                <span class="data-value">{{ section.bindings[0]?._value != null ? ((Number(section.bindings[0]._value) / (section.bindings[0]?.config?.max || 200)) * 100).toFixed(2) : '--' }}%</span>
+                <span class="data-value">{{ upsAggregated.power !== '--' ? ((Number(upsAggregated.power) / (section.bindings[0]?.config?.max || 200)) * 100).toFixed(2) : '--' }}%</span>
               </div>
             </template>
 
