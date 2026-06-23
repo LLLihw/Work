@@ -8,16 +8,6 @@ import TrendChart from '../components/TrendChart.vue'
 
 const { sections, zones, page, loading, alarmData } = usePageData('overview')
 
-// 系统状态（从 systemStatus 可见的第一个状态推导，默认为 normal）
-const systemStatus = computed(() => {
-  // 检查是否有特殊状态
-  if (alarmData.value && alarmData.value.some(a => a.severity === 'critical')) return 'alarm'
-  if (alarmData.value && alarmData.value.some(a => a.severity === 'major')) return 'warning'
-  return 'normal'
-})
-
-const STATUS_LABELS = { normal: '正常', warning: '告警', alarm: '告警' }
-
 // 各区域设备默认值（API 无数据时兜底）
 const AREA_DEFAULTS = {
   '冷通道1': { online: 32, offline: 0, alarm: 0 },
@@ -44,6 +34,14 @@ const deviceStats = computed(() => {
   const total = online + offline
   return { total, online, offline, alarm }
 })
+
+// 系统状态（右侧告警设备个数 > 1 才显示告警）
+const systemStatus = computed(() => {
+  if (deviceStats.value.alarm > 1) return 'alarm'
+  return 'normal'
+})
+
+const STATUS_LABELS = { normal: '正常', alarm: '告警' }
 
 // FloorPlan 区域数据（双传感器取最高温度、最高湿度，单传感器直接用）
 const floorAreas = computed(() => {
@@ -175,6 +173,20 @@ const envData = computed(() => {
   return byXid
 })
 
+// 4台配电柜有功功率之和
+const pduTotalPower = computed(() => {
+  const sec = findSection('total-power-gauge')
+  if (!sec) return 0
+  const b = sec.bindings[0]
+  if (!b) return 0
+  let sum = 0
+  for (const u of [1, 2, 3, 4]) {
+    const v = Number(b['_pdu' + u + 'PwrValue'])
+    if (!isNaN(v)) sum += v
+  }
+  return sum
+})
+
 // PUE 能效 — 从 pue-monitor section 计算
 const pueData = computed(() => {
   const sec = findSection('pue-monitor')
@@ -237,13 +249,13 @@ const pueData = computed(() => {
             <div class="corner-bl"></div><div class="corner-tr"></div>
             <div class="panel-title">{{ section.name }}</div>
 
-            <!-- 总功耗：仪表盘 + 数据行（使用UPS聚合输出功率） -->
+            <!-- 总功耗：仪表盘 + 数据行（4台配电柜有功功率之和） -->
             <template v-if="section.code === 'total-power-gauge'">
               <div class="flex-center" style="padding:8px 0">
                 <DynamicWidget
                   v-for="b in section.bindings"
                   :key="b.xid"
-                  :binding="{ ...b, _value: Number(upsAggregated.power) || 0 }"
+                  :binding="{ ...b, _value: pduTotalPower }"
                   :sectionBindings="section.bindings"
                 />
               </div>
@@ -253,7 +265,7 @@ const pueData = computed(() => {
               </div>
               <div class="data-row">
                 <span class="data-label">负载率</span>
-                <span class="data-value">{{ upsAggregated.power !== '--' ? ((Number(upsAggregated.power) / (section.bindings[0]?.config?.max || 200)) * 100).toFixed(2) : '--' }}%</span>
+                <span class="data-value">{{ ((pduTotalPower / (section.bindings[0]?.config?.max || 200)) * 100).toFixed(2) }}%</span>
               </div>
             </template>
 

@@ -7,15 +7,6 @@ import StatusBadge from '../components/StatusBadge.vue'
 
 const { sections, zones, page, loading, alarmData } = usePageData('power-room')
 
-const roomStatus = computed(() => {
-  if (alarmData.value && alarmData.value.length > 0) {
-    const hasCritical = alarmData.value.some(a => a.severity === 'critical')
-    if (hasCritical) return 'alarm'
-    return 'warning'
-  }
-  return 'normal'
-})
-
 function findSection(code) {
   return sections.value.find(s => s.code === code)
 }
@@ -38,6 +29,12 @@ const deviceStats = computed(() => {
     return { online: 7, offline: 0, alarm: 0, total: 7 }
   }
   return { online, offline, alarm, total: online + offline }
+})
+
+// 配电室状态（右侧告警设备个数 > 1 才显示告警）
+const roomStatus = computed(() => {
+  if (deviceStats.value.alarm > 1) return 'alarm'
+  return 'normal'
 })
 
 // 配电柜有功功率趋势 — 4柜合并为单图多系列
@@ -178,21 +175,6 @@ const upsTrendSeriesList = computed(() => {
               </div>
             </template>
 
-            <!-- 告警 -->
-            <template v-else-if="section.code === 'power-alarms'">
-              <div class="panel panel-decorated">
-                <div class="corner-bl"></div><div class="corner-tr"></div>
-                <div class="panel-title">{{ section.name }}</div>
-                <DynamicWidget
-                  v-for="b in section.bindings"
-                  :key="b.xid"
-                  :binding="b"
-                  :alarmData="alarmData"
-                  :sectionBindings="section.bindings"
-                />
-              </div>
-            </template>
-
             <template v-else>
               <div class="panel panel-decorated">
                 <div class="corner-bl"></div><div class="corner-tr"></div>
@@ -209,6 +191,22 @@ const upsTrendSeriesList = computed(() => {
           </div>
         </div>
 
+        <!-- 右栏：告警 -->
+        <div class="right-col">
+          <div v-for="section in zones.right" :key="section.code"
+               class="panel panel-decorated" style="flex:1">
+            <div class="corner-bl"></div><div class="corner-tr"></div>
+            <div class="panel-title">{{ section.name }}</div>
+            <DynamicWidget
+              v-for="b in section.bindings"
+              :key="b.xid || b.label"
+              :binding="b"
+              :alarmData="alarmData"
+              :sectionBindings="section.bindings"
+            />
+          </div>
+        </div>
+
       </div>
     </template>
   </div>
@@ -216,7 +214,7 @@ const upsTrendSeriesList = computed(() => {
 
 <style scoped>
 .power-grid {
-  grid-template-columns: 380px 1fr;
+  grid-template-columns: 380px 1fr 320px;
   grid-template-rows: 1fr;
   flex: 1;
   min-height: 0;
@@ -244,14 +242,15 @@ const upsTrendSeriesList = computed(() => {
   color: var(--text-accent);
 }
 
-.left-col, .center-col {
+.left-col, .center-col, .right-col {
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
 }
 .left-col > * + *,
-.center-col > * + * { margin-top: 8px; }
+.center-col > * + *,
+.right-col > * + * { margin-top: 8px; }
 
 /* UPS 三台均分左栏高度 */
 .ups-container {

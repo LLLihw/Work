@@ -24,15 +24,7 @@ const avgTemp = computed(() => {
   return (temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(2)
 })
 
-// 通道状态
-const aisleStatus = computed(() => {
-  if (alarmData.value && alarmData.value.length > 0) {
-    const hasCritical = alarmData.value.some(a => a.severity === 'critical')
-    if (hasCritical) return 'alarm'
-    return 'warning'
-  }
-  return 'normal'
-})
+// 通道状态（右侧告警设备个数 > 1 才显示告警，定义在 deviceStats 之后）
 
 // 合并温湿度趋势为双轴单图
 const tempTrendSection = computed(() => findSection('temp-trend'))
@@ -68,6 +60,12 @@ const deviceStats = computed(() => {
     return { online: 32, offline: 0, alarm: 0, total: 32 }
   }
   return { online, offline, alarm, total: online + offline }
+})
+
+// 通道状态（右侧告警设备个数 > 1 才显示告警）
+const aisleStatus = computed(() => {
+  if (deviceStats.value.alarm > 1) return 'alarm'
+  return 'normal'
 })
 </script>
 

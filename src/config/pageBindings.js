@@ -100,11 +100,15 @@ export const pageBindings = {
         sort: 1,
         bindings: [
           {
-            xid: '_ups_total_power_',
+            xid: '_pdu_total_power_',
             widget: 'gauge-panel',
             label: '实时功率',
             unit: 'kW',
-            config: gaugeCfg(0, 200, 150),
+            config: {
+              ...gaugeCfg(0, 200, 150),
+              pdu1PwrXid: '04060112', pdu2PwrXid: '04060312',
+              pdu3PwrXid: '04060512', pdu4PwrXid: '04060712',
+            },
             alarmThreshold: 180,
             warningThreshold: 150,
           }
@@ -684,12 +688,12 @@ export const pageBindings = {
         ]
       },
 
-      // -- 中栏底部：告警 --
+      // -- 右栏：告警 --
       {
         code: 'power-alarms',
         name: '配电室告警',
-        zone: 'center',
-        sort: 4,
+        zone: 'right',
+        sort: 1,
         bindings: [
           { xid: '_active_alarms_', widget: 'alarm-list', config: { maxItems: 4, compact: true, filter: 'power-room', refXid: '04' } }
         ]
