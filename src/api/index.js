@@ -3,49 +3,231 @@
  *
  * 启动时自动读取 public/config.json，打包后可直接编辑此文件修改配置。
  * config.json 字段:
- *   apiBase          - 数据接口地址
+ *   apiBase          - 数据接口地址（如 http://127.0.0.1:8888/public，前端转同源路径由代理转发）
+ *   apiKey           - API 密钥（X-Api-Key / x-token 请求头）
  *   mock             - 是否使用模拟数据
  *   refreshInterval  - 刷新间隔(毫秒)
  */
 
 import axios from 'axios'
+import CryptoJS from 'crypto-js'
+import { getAppConfig, setAppConfig, setPublicConfigInfo } from '../config/appConfig.js'
+import { getToken, clearSession } from '../utils/session.js'
 
 // ---- 默认值（会被 config.json 覆盖） ----
 let MOCK = false
-let BASE = 'http://127.0.0.1:9999/api/public'
+let BASE = 'http://127.0.0.1:8888/public'
+let API_KEY = ''
+
+// 绝对接口地址 → 同源相对路径（由 Vite / server.cjs 代理转发到真实后端，规避浏览器跨域）
+function toBasePath(apiBase) {
+  try {
+    return new URL(apiBase).pathname.replace(/\/+$/, '') || '/'
+  } catch (_) {
+    return apiBase
+  }
+}
+
+/** Mock 模式下记录用户下发的点值，使开关等控制操作在页面刷新后仍能看到结果 */
+const mockValueOverrides = new Map()
 
 const http = axios.create({
-  baseURL: BASE,
+  baseURL: toBasePath(BASE),
   timeout: 15000
 })
+
+const AES_KEY_HEX = '4f2a8c1e6d3b7f9a5e0c4d8f2b6a1e3c7f5b9d0a4e8c2f6b1a5d9e3c7f0b4a8d'
+
+/** 对密码做 AES-CBC + PKCS7 加密；结果 Base64 = iv(16字节) + 密文(含填充) */
+function aesEncrypt(plaintext) {
+  const key = CryptoJS.enc.Hex.parse(AES_KEY_HEX)
+  const iv = CryptoJS.lib.WordArray.random(16)
+  const encrypted = CryptoJS.AES.encrypt(String(plaintext), key, {
+    iv,
+    mode: CryptoJS.mode.CBC,
+    padding: CryptoJS.pad.Pkcs7
+  })
+  return CryptoJS.enc.Base64.stringify(iv.concat(encrypted.ciphertext))
+}
+
+async function readJson(res) {
+  try {
+    return await res.json()
+  } catch (e) {
+    return null
+  }
+}
 
 // ---- 运行时配置加载 ----
 let configLoaded = false
 
-export async function loadConfig() {
-  if (configLoaded) return
+/** 应用运行时配置（apiBase / apiKey / mock / refreshInterval 并写入 appConfig） */
+export function applyRuntimeConfig(cfg) {
+  if (!cfg || typeof cfg !== 'object') return
+  if (cfg.apiBase) {
+    BASE = cfg.apiBase
+    http.defaults.baseURL = toBasePath(BASE)
+  }
+  if (cfg.apiKey !== undefined) setApiKey(cfg.apiKey)
+  if (cfg.mock !== undefined) MOCK = cfg.mock
+  if (cfg.refreshInterval != null) {
+    import('../composables/useRefresh.js').then(m => {
+      m.setRefreshInterval?.(cfg.refreshInterval)
+    }).catch(() => {})
+  }
+  setAppConfig(cfg)
+}
+
+/** 运行时修改 API 密钥（同时兼容 X-Api-Key 与后端 Swagger 约定的 x-token 请求头） */
+export function setApiKey(key) {
+  API_KEY = String(key || '').trim()
+  if (API_KEY) {
+    http.defaults.headers.common['X-Api-Key'] = API_KEY
+    http.defaults.headers.common['x-token'] = API_KEY
+  } else {
+    delete http.defaults.headers.common['X-Api-Key']
+    delete http.defaults.headers.common['x-token']
+  }
+}
+
+export function getApiKey() { return API_KEY }
+
+/**
+ * 加载应用配置（需登录；服务端 /config.json 会剥离 users）
+ * @param {boolean} force 忽略缓存强制重新拉取
+ */
+export async function loadConfig(force = false) {
+  if (configLoaded && !force) return getAppConfig()
+  const token = getToken()
+  const headers = token ? { Authorization: `Bearer ${token}` } : {}
+  let res
   try {
-    const res = await fetch('/config.json', { cache: 'no-cache' })
+    res = await fetch('/config.json', { cache: 'no-cache', headers })
+  } catch (e) {
+    const err = new Error('无法连接服务，配置加载失败')
+    err.status = 0
+    throw err
+  }
+  if (res.status === 401) {
+    const err = new Error('登录已失效，请重新登录')
+    err.status = 401
+    throw err
+  }
+  if (!res.ok) {
+    const err = new Error(`配置加载失败 (HTTP ${res.status})`)
+    err.status = res.status
+    throw err
+  }
+  const cfg = await readJson(res)
+  if (!cfg || typeof cfg !== 'object') {
+    const err = new Error('配置文件格式错误')
+    err.status = res.status
+    throw err
+  }
+  applyRuntimeConfig(cfg)
+  configLoaded = true
+  return cfg
+}
+
+/** 登录前公开的品牌信息（品牌/楼宇名/标题） */
+export async function loadPublicConfig() {
+  try {
+    const res = await fetch('/public-config.json', { cache: 'no-cache' })
     if (res.ok) {
-      const cfg = await res.json()
-      if (cfg.apiBase) {
-        BASE = cfg.apiBase
-        http.defaults.baseURL = BASE
-      }
-      if (cfg.mock !== undefined) MOCK = cfg.mock
-      if (cfg.refreshInterval != null) {
-        import('../composables/useRefresh.js').then(m => {
-          m.setRefreshInterval?.(cfg.refreshInterval)
-        }).catch(() => {})
-      }
+      const info = await readJson(res)
+      if (info) setPublicConfigInfo(info)
     }
   } catch (e) {
-    console.warn('[api] 配置加载失败，使用默认值:', e.message)
+    // 旧服务或纯静态部署没有 public-config.json，忽略
   }
-  configLoaded = true
 }
 
 export function getApiBase() { return BASE }
+
+export function getConfigLoaded() { return configLoaded }
+
+/** 保存配置（服务端校验 sysadmin token，写回外部 config.json；users 由服务端保留） */
+export async function saveConfig(cfg) {
+  const token = getToken()
+  const res = await fetch('/api/config', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    },
+    body: JSON.stringify(cfg)
+  })
+  const data = await readJson(res)
+  if (res.status === 401) {
+    clearSession()
+    const err = new Error((data && data.msg) || '登录已失效，请重新登录')
+    err.status = 401
+    throw err
+  }
+  if (!res.ok || !data || data.code !== 0) {
+    const err = new Error((data && data.msg) || `保存失败 (HTTP ${res.status})`)
+    err.status = res.status
+    throw err
+  }
+  return data
+}
+
+// ============================================================
+// 登录 / 鉴权接口（同源 /api/*）
+// ============================================================
+
+export async function loginApi(username, password) {
+  const res = await fetch('/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password: aesEncrypt(password) })
+  })
+  const data = await readJson(res)
+  return data || { code: 1, msg: '登录服务响应异常' }
+}
+
+export async function logoutApi(token) {
+  try {
+    await fetch('/api/logout', {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    })
+  } catch (e) {}
+}
+
+/** 校验 token；返回 HTTP 状态码和服务端数据（网络异常 status=0） */
+export async function verifyApi(token) {
+  try {
+    const res = await fetch('/api/verify', {
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    })
+    const data = await readJson(res)
+    return { status: res.status, data }
+  } catch (e) {
+    return { status: 0, data: null }
+  }
+}
+
+export async function changePasswordApi(token, username, oldPwd, newPwd) {
+  const res = await fetch('/api/password', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    },
+    body: JSON.stringify({
+      username,
+      oldPwd: aesEncrypt(oldPwd),
+      newPwd: aesEncrypt(newPwd)
+    })
+  })
+  const data = await readJson(res)
+  if (res.status === 401) {
+    clearSession()
+    return data && data.code !== 0 ? data : { code: 1, msg: '登录已失效，请重新登录' }
+  }
+  return data || { code: 1, msg: `修改失败 (HTTP ${res.status})` }
+}
 
 // ============================================================
 // 工具函数
@@ -408,14 +590,41 @@ export async function fetchActiveAlarms(refXid) {
       { id: 3, time: nowMinus(30), severity: 'minor', source: '冷通道1-精密空调1#', message: '回风温度偏高', value: '29.2°C', threshold: '29°C', refXid: '01' },
       { id: 4, time: nowMinus(45), severity: 'critical', source: '冷通道2-漏水绳左', message: '检测到漏水', value: '报警', threshold: '干燥', refXid: '02' },
       { id: 5, time: nowMinus(60), severity: 'minor', source: '配电室-支路5', message: '电流越上限', value: '48.2A', threshold: '45A', refXid: '04' },
-      { id: 6, time: nowMinus(120), severity: 'warning', source: '冷通道3-温感C05', message: '传感器通信延迟', value: '超时', threshold: '3s', refXid: '03' }
+      { id: 6, time: nowMinus(120), severity: 'warning', source: '冷通道3-温感C05', message: '传感器通信延迟', value: '超时', threshold: '3s', refXid: '03' },
+      // 新接入子系统（演示数据）
+      { id: 7, time: nowMinus(8), severity: 'major', source: '公共区-AHU-2#', message: '送风温度偏差过大', value: '16.8°C', threshold: '18°C', refXid: '11' },
+      { id: 8, time: nowMinus(35), severity: 'minor', source: '公共区-环境监测', message: '平均湿度偏高', value: '68%RH', threshold: '65%RH', refXid: '11' },
+      { id: 9, time: nowMinus(12), severity: 'critical', source: '锅炉房-1#锅炉', message: '蒸汽压力偏高', value: '1.22 MPa', threshold: '1.20 MPa', refXid: '12' },
+      { id: 10, time: nowMinus(18), severity: 'major', source: '网络机房-UPS主机', message: 'UPS 风扇故障', refXid: '14' }
     ]
+    if (Array.isArray(refXid)) return all.filter(a => refXid.includes(a.refXid))
     return refXid ? all.filter(a => a.refXid === refXid) : all
   }
-  const body = { page: 1, pageSize: 10 }
+
+  // 支持单个 refXid 或多个 refXids（多个时并行查询后合并去重）
+  // 真实后端的 refXid 是数据点 xid（8 位数字）；页面上的区域分组标识（如 '14'）
+  // 不是有效 xid，交给后端过滤会返回空列表，这里改为查询全部活跃告警。
+  const refIds = Array.isArray(refXid) ? refXid : [refXid]
+  const pointRefIds = refIds.filter(id => id != null && /^\d{6,}$/.test(String(id)))
+  const queryIds = pointRefIds.length ? pointRefIds : [null]
+  const results = await Promise.all(queryIds.map(rid => fetchActiveAlarmsOnce(rid)))
+  const seen = new Set()
+  const merged = []
+  for (const item of results.flat()) {
+    const key = item.id != null ? String(item.id) : `${item.time}-${item.source}-${item.message}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    merged.push(item)
+  }
+  return merged
+}
+
+/** 单次查询活跃告警（POST /event/list） */
+function fetchActiveAlarmsOnce(refXid) {
+  const body = { page: 1, pageSize: 10, status: 1, eventType: 4 }
   if (refXid) body.refXid = refXid
-  console.log('[fetchActiveAlarms] 请求:', { url: '/event', body })
-  return http.post('/event', body).then(r => {
+  console.log('[fetchActiveAlarms] 请求:', { url: '/event/list', body })
+  return http.post('/event/list', body).then(r => {
     console.log('[fetchActiveAlarms] 原始响应:', r.data)
     const list = r.data?.data?.list || r.data?.data?.rows || r.data?.data || r.data?.list || r.data || []
     const arr = Array.isArray(list) ? list : []
@@ -430,7 +639,7 @@ export async function fetchActiveAlarms(refXid) {
       id: e.ID || e.id,
       time: e.activeTs || e.activeTime || e.createdAt || e.createTime || e.time || '',
       severity: alarmLevelToSeverity(e.alarmLevel ?? e.level ?? e.severity),
-      source: e.source || e.deviceName || e.device || e.alarmSource || '',
+      source: e.source || e.deviceName || e.device || e.alarmSource || e.refName || '',
       message: e.message || e.alarmMsg || e.content || e.desc || '',
       value: e.alarmValue ?? e.value ?? e.curValue ?? null,
       threshold: e.threshold ?? e.alarmThreshold ?? e.limitValue ?? null
@@ -505,10 +714,11 @@ export async function fetchAlarmHistory(range = '24h') {
       resolvedTime: i > 5 ? nowMinus(i * 72 - 30) : null
     }))
   }
-  // POST /event 查询历史告警（含已恢复）
-  return http.post('/event', {
+  // POST /event/list 查询历史告警（含已恢复）
+  return http.post('/event/list', {
     page: 1,
     pageSize: 50,
+    eventType: 4,
   }).then(r => {
     const list = r.data?.data?.list || r.data?.data || r.data?.list || r.data || []
     const arr = Array.isArray(list) ? list : []
@@ -528,27 +738,38 @@ export async function fetchAlarmHistory(range = '24h') {
 // 10. 数据点实时值查询（按 xid）
 // ============================================================
 
+function applyMockOverride(xid, base) {
+  if (!mockValueOverrides.has(xid)) return base
+  const value = mockValueOverrides.get(xid)
+  const binary = value === 0 || value === 1 || value === '0' || value === '1'
+  return {
+    ...base,
+    value,
+    status: binary ? (Number(value) > 0 ? 'normal' : 'offline') : (base && base.status) || 'normal'
+  }
+}
+
 /** 单个数据点实时值 */
 export async function fetchPointValue(xid) {
   if (MOCK) {
     await sleep(80)
-    return mockPointValue(xid)
+    return applyMockOverride(xid, mockPointValue(xid))
   }
   return fetchPointValues([xid]).then(r => r[xid] || null)
 }
 
-/** 批量数据点实时值 — GET /realtime/{codes} */
+/** 批量数据点实时值 — GET /pointValue/realtime/{codes} */
 export async function fetchPointValues(xids) {
   if (MOCK) {
     await sleep(120)
     const result = {}
     for (const xid of xids) {
-      result[xid] = mockPointValue(xid)
+      result[xid] = applyMockOverride(xid, mockPointValue(xid))
     }
     return result
   }
-  const codes = xids.join(',')
-  return http.get(`/realtime/${codes}`).then(r => {
+  const codes = xids.map(x => encodeURIComponent(x)).join(',')
+  return http.get(`/pointValue/realtime/${codes}`).then(r => {
     const data = r.data?.data || r.data
     // 可能返回 { xid: {value,unit,...} } 或 [{xid, value, unit, ...}]
     if (Array.isArray(data)) {
@@ -573,7 +794,47 @@ export async function fetchPointValues(xids) {
   })
 }
 
-/** 数据点历史数据（趋势图用） — GET /history/{code} */
+/** 当前本地时间，格式 YYYY-MM-DD HH:mm:ss（与数据接口约定一致） */
+function nowDateTime() {
+  const d = new Date()
+  const p = n => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+
+/**
+ * 写入单点最新值 — POST /pointValue/write（相对 apiBase）
+ * 开关类数据点使用 1=开启、0=关闭。
+ * @param {string} xid 数据点 xid
+ * @param {number|string} value 写入值
+ */
+export async function writePointValue(xid, value) {
+  const targetXid = String(xid == null ? '' : xid).trim()
+  if (!targetXid) {
+    throw new Error('未绑定开关数据点 xid')
+  }
+  if (MOCK) {
+    await sleep(120)
+    mockValueOverrides.set(targetXid, value)
+    // 演示联动：AHU 的开关控制点（08）与运行状态点（01）同步，便于界面立即看到控制结果
+    const m = /^1101(\d{2})0([18])$/.exec(targetXid)
+    if (m) {
+      mockValueOverrides.set(`1101${m[1]}0${m[2] === '8' ? '1' : '8'}`, value)
+    }
+    return { code: 0, data: null, msg: 'ok(mock)' }
+  }
+  const res = await http.post('/pointValue/write', {
+    xid: targetXid,
+    value,
+    time: nowDateTime(),
+  })
+  const data = res.data
+  if (data && data.code != null && Number(data.code) !== 0) {
+    throw new Error(data.msg || '数据点下发失败')
+  }
+  return data
+}
+
+/** 数据点历史数据（趋势图用） — GET /pointValue/history/{code} */
 export async function fetchPointHistory(xid, range = '24h') {
   if (MOCK) {
     await sleep(200)
@@ -583,7 +844,7 @@ export async function fetchPointHistory(xid, range = '24h') {
   if (range === '24h') params.limit = 1440
   else if (range === '7d') params.limit = 10080
   else if (range === '30d') params.limit = 43200
-  return http.get(`/history/${xid}`, { params }).then(r => {
+  return http.get(`/pointValue/history/${encodeURIComponent(xid)}`, { params }).then(r => {
     const data = r.data?.data || r.data
     const raw = data?.points || data || []
     const points = (Array.isArray(raw) ? raw : []).map(p => ({
@@ -646,6 +907,356 @@ function mockPointValue(xid) {
       iot_monitor_device_cnt: { value: 128, unit: '台', status: 'normal' },
     }
     return map[xid] || { value: rand(0, 100, 0), unit: '', status: 'normal' }
+  }
+
+  // ============================================================
+  // 楼宇级 + 新子系统（11 暖通 / 12 锅炉 / 13 照明）演示数据
+  // ============================================================
+
+  // 楼宇总览聚合点
+  if (xid === '10000101') return { value: rand(780, 980, 1), unit: 'kW', status: 'normal' }
+  if (xid === '10000104') return { value: rand(780, 980, 1), unit: 'kW', status: 'normal' }
+  if (xid === '10000102') return { value: rand(5200, 7800, 0), unit: 'kWh', status: 'normal' }
+  if (xid === '10000103') return { value: rand(22, 26, 1), unit: '°C', status: 'normal' }
+  if (xid === '10000107') return { value: 5, unit: '个', status: 'normal' }
+
+  // 公共区暖通自控系统 —— 汇总点
+  if (xid === '11000101') {
+    const v = rand(22, 26.5, 1)
+    return { value: v, unit: '°C', status: v >= 28 ? 'alarm' : v >= 26 ? 'warning' : 'normal' }
+  }
+  if (xid === '11000102') {
+    const v = rand(44, 68, 1)
+    return { value: v, unit: '%RH', status: v >= 75 ? 'alarm' : v >= 65 ? 'warning' : 'normal' }
+  }
+  if (xid === '11000103') {
+    const v = rand(520, 1050, 0)
+    return { value: v, unit: 'ppm', status: v >= 1000 ? 'alarm' : v >= 800 ? 'warning' : 'normal' }
+  }
+  if (xid === '11000104') return { value: 3, unit: '台', status: 'normal' }
+  if (xid === '11000105') return { value: 4, unit: '台', status: 'normal' }
+  if (xid === '11000106') return { value: 2, unit: '个', status: 'warning' }
+
+  // 公共区暖通自控系统 —— AHU 机组 1101NNSS
+  if (/^1101\d{2}0[1-8]$/.test(xid)) {
+    const suffix = parseInt(xid.slice(-2))
+    if (suffix === 1) {
+      // AHU-1~3 运行、AHU-4 停机，和「运行机组 3 台」的汇总值保持一致
+      if (xid === '11010401') return { value: 0, unit: '', status: 'offline' }
+      return { value: 1, unit: '', status: 'normal' }
+    }
+    if (suffix === 2) {
+      // AHU-2# 送风温度偏低，和演示告警数据保持一致
+      if (xid === '11010202') return { value: 16.8, unit: '°C', status: 'warning' }
+      return { value: rand(16, 20, 1), unit: '°C', status: 'normal' }
+    }
+    if (suffix === 3) return { value: rand(25, 29, 1), unit: '°C', status: 'normal' }
+    if (suffix === 4) return { value: rand(35, 50, 1), unit: 'Hz', status: 'normal' }
+    if (suffix === 5) return { value: rand(45, 90, 0), unit: '%', status: 'normal' }
+    if (suffix === 6) return { value: rand(80, 240, 0), unit: 'Pa', status: 'normal' }
+    if (suffix === 7) {
+      const alarm = xid === '11010207'
+      return { value: alarm ? 1 : 0, unit: '', status: alarm ? 'alarm' : 'normal' }
+    }
+    if (suffix === 8) {
+      // 开关控制点：初始状态与运行状态点保持一致（AHU-4 停机）
+      if (xid === '11010408') return { value: 0, unit: '', status: 'offline' }
+      return { value: 1, unit: '', status: 'normal' }
+    }
+  }
+
+  // 蒸汽锅炉系统 —— 汇总点
+  if (xid === '12000101') {
+    const v = rand(0.95, 1.2, 2)
+    return { value: v, unit: 'MPa', status: v >= 1.25 ? 'alarm' : v >= 1.15 ? 'warning' : 'normal' }
+  }
+  if (xid === '12000102') {
+    const v = rand(175, 200, 1)
+    return { value: v, unit: '°C', status: v >= 205 ? 'alarm' : v >= 195 ? 'warning' : 'normal' }
+  }
+  if (xid === '12000103') {
+    const v = rand(88, 108, 1)
+    return { value: v, unit: '°C', status: v >= 110 ? 'alarm' : v >= 105 ? 'warning' : 'normal' }
+  }
+  if (xid === '12000104') return { value: rand(90, 170, 1), unit: 'Nm³/h', status: 'normal' }
+  if (xid === '12000105') return { value: 1, unit: '个', status: 'warning' }
+  if (xid === '12000106') return { value: 2, unit: '台', status: 'normal' }
+  if (xid === '12000107') return { value: rand(88, 94, 1), unit: '%', status: 'normal' }
+
+  // 蒸汽锅炉系统 —— 锅炉机组 1201NNSS
+  if (/^1201\d{2}0[1-7]$/.test(xid)) {
+    const suffix = parseInt(xid.slice(-2))
+    if (suffix === 1) return { value: Math.random() > 0.1 ? 1 : 0, unit: '', status: 'normal' }
+    if (suffix === 2) {
+      // 1#锅炉压力偏高，和演示告警数据保持一致
+      if (xid === '12010102') return { value: 1.22, unit: 'MPa', status: 'warning' }
+      const v = rand(0.9, 1.22, 2)
+      return { value: v, unit: 'MPa', status: v >= 1.25 ? 'alarm' : v >= 1.15 ? 'warning' : 'normal' }
+    }
+    if (suffix === 3) return { value: rand(175, 198, 1), unit: '°C', status: 'normal' }
+    if (suffix === 4) return { value: rand(45, 75, 0), unit: '%', status: 'normal' }
+    if (suffix === 5) return { value: Math.random() > 0.1 ? 1 : 0, unit: '', status: 'normal' }
+    if (suffix === 6) return { value: rand(90, 170, 1), unit: 'Nm³/h', status: 'normal' }
+    if (suffix === 7) {
+      const alarm = xid === '12010107'
+      return { value: alarm ? 1 : 0, unit: '', status: alarm ? 'alarm' : 'normal' }
+    }
+  }
+
+  // 智能照明系统 —— 汇总点
+  if (xid === '13000101') return { value: rand(26, 38, 1), unit: 'kW', status: 'normal' }
+  if (xid === '13000102') return { value: 5, unit: '路', status: 'normal' }
+  if (xid === '13000103') return { value: rand(180, 260, 1), unit: 'kWh', status: 'normal' }
+  if (xid === '13000104') return { value: 6, unit: '路', status: 'normal' }
+  if (xid === '13000105') return { value: rand(18, 32, 1), unit: '%', status: 'normal' }
+  if (xid === '13000106') return { value: 0, unit: '个', status: 'normal' }
+
+  // 智能照明系统 —— 区域回路 1301NNSS
+  if (/^1301\d{2}0[1-5]$/.test(xid)) {
+    const suffix = parseInt(xid.slice(-2))
+    if (suffix === 1) {
+      // 5 个回路开启、室外景观关闭，和「开启回路 5 路」的汇总值保持一致
+      if (xid === '13010601') return { value: 0, unit: '', status: 'offline' }
+      return { value: 1, unit: '', status: 'normal' }
+    }
+    if (suffix === 2) {
+      if (xid === '13010602') return { value: 0, unit: '%', status: 'offline' }
+      return { value: rand(55, 100, 0), unit: '%', status: 'normal' }
+    }
+    if (suffix === 3) {
+      if (xid === '13010603') return { value: 0, unit: 'kW', status: 'offline' }
+      return { value: rand(1, 5, 2), unit: 'kW', status: 'normal' }
+    }
+    if (suffix === 4) return { value: rand(12, 48, 1), unit: 'kWh', status: 'normal' }
+    if (suffix === 5) return { value: 0, unit: '', status: 'normal' }
+  }
+
+  // ============================================================
+  // 网络机房动环系统（按 SNMP_全量数据点 CSV 的 08xxxx 点位）
+  // ============================================================
+  // 扩展 UPS 主机（1409NNSS）映射到 080501SS，用于多台 UPS 演示
+  const netUpsMatch = xid.match(/^1409\d{2}(\d{2})$/)
+  const netUpsXid = netUpsMatch ? `080501${netUpsMatch[1]}` : xid
+
+  // 通讯状态：DAM / UPS 主机 / UPS 输出电量仪
+  if (['08110100', '08050100', '08130100'].includes(netUpsXid)) {
+    return { value: 1, unit: '', status: 'normal' }
+  }
+  if (xid === '08000001' || xid === '08000011') return { value: 1, unit: '', status: 'normal' }
+
+  // 机房环境安全：烟感、漏水（1=正常，0=报警）
+  if (xid === '08120103') return { value: 1, unit: '', status: 'normal' }
+  if (xid === '08120203') return { value: 1, unit: '', status: 'normal' }
+  if (xid === '08030103') return { value: 0, unit: '', status: 'alarm' }
+  if (xid === '08030203') return { value: 1, unit: '', status: 'normal' }
+  // 动态新增的烟雾/漏水传感器演示占位点
+  if (/^1410\d{2}01$/.test(xid) || /^1411\d{2}01$/.test(xid)) {
+    return { value: 1, unit: '', status: 'normal' }
+  }
+
+  // UPS 主机模拟量 08050101 ~ 08050139
+  if (/^080501\d{2}$/.test(netUpsXid)) {
+    const suffix = Number(netUpsXid.slice(-2))
+    if ([1, 2, 3, 11, 12, 13].includes(suffix)) return { value: rand(375, 390, 1), unit: 'V', status: 'normal' }
+    if ([4, 5, 6, 14, 15, 16].includes(suffix)) return { value: rand(10, 20, 2), unit: 'A', status: 'normal' }
+    if ([7, 17, 38].includes(suffix)) return { value: 50, unit: 'Hz', status: 'normal' }
+    if ([8, 9, 10].includes(suffix)) return { value: rand(0.95, 1, 3), unit: '', status: 'normal' }
+    if ([18, 19, 20].includes(suffix)) return { value: rand(3.2, 4.5, 2), unit: 'kVA', status: 'normal' }
+    if ([21, 22, 23].includes(suffix)) return { value: rand(2.8, 4, 2), unit: 'kW', status: 'normal' }
+    if ([24, 25, 26].includes(suffix)) return { value: rand(35, 65, 1), unit: '%', status: 'normal' }
+    if (suffix === 27) return { value: rand(22, 27, 1), unit: '°C', status: 'normal' }
+    if ([28, 29].includes(suffix)) return { value: rand(425, 440, 1), unit: 'V', status: 'normal' }
+    if ([30, 31].includes(suffix)) return { value: rand(1, 6, 2), unit: 'A', status: 'normal' }
+    if (suffix === 32) return { value: rand(24, 29, 1), unit: '°C', status: 'normal' }
+    if (suffix === 33) return { value: rand(85, 120, 0), unit: 'min', status: 'normal' }
+    if (suffix === 34) return { value: rand(88, 99, 1), unit: '%', status: 'normal' }
+    if ([35, 36, 37].includes(suffix)) return { value: rand(220, 230, 1), unit: 'V', status: 'normal' }
+    if (suffix === 39) return { value: 1, unit: '', status: 'normal' }
+  }
+  // UPS 状态位 08050140 ~ 080501C9（1=正常，0=告警）
+  if (/^080501(40|[4-9][0-9]|[A-C][0-9A-F])$/.test(netUpsXid)) {
+    return { value: 1, unit: '', status: 'normal' }
+  }
+
+  // UPS 输出电量仪 08130101 ~ 08130129
+  if (/^081301\d{2}$/.test(xid)) {
+    const suffix = Number(xid.slice(-2))
+    if ([1, 2, 3].includes(suffix)) return { value: rand(220, 230, 1), unit: 'V', status: 'normal' }
+    if ([4, 5, 6].includes(suffix)) return { value: rand(375, 390, 1), unit: 'V', status: 'normal' }
+    if ([7, 8, 9].includes(suffix)) return { value: rand(15, 25, 2), unit: 'A', status: 'normal' }
+    if ([10, 11, 12].includes(suffix)) return { value: rand(3.5, 4.5, 2), unit: 'kW', status: 'normal' }
+    if (suffix === 13) return { value: rand(10.5, 13.5, 2), unit: 'kW', status: 'normal' }
+    if ([14, 15, 16].includes(suffix)) return { value: rand(0.8, 1.5, 2), unit: 'kvar', status: 'normal' }
+    if (suffix === 17) return { value: rand(2.5, 4, 2), unit: 'kvar', status: 'normal' }
+    if ([18, 19, 20].includes(suffix)) return { value: rand(0.94, 0.99, 3), unit: '', status: 'normal' }
+    if ([21, 22, 23].includes(suffix)) return { value: rand(4, 5, 2), unit: 'kVA', status: 'normal' }
+    if (suffix === 24) return { value: rand(12, 15, 2), unit: 'kVA', status: 'normal' }
+    if (suffix === 25) return { value: 50, unit: 'Hz', status: 'normal' }
+    if ([26, 27, 28, 29].includes(suffix)) return { value: rand(9000, 30000, 1), unit: suffix <= 27 ? 'kWh' : 'kvarh', status: 'normal' }
+  }
+
+  // 事件统计 08000002 ~ 08000010
+  if (/^080000(0[2-9]|10)$/.test(xid)) {
+    const map = {
+      '02': 1, '03': 0, '04': 1, '05': 1,
+      '06': 0, '07': 0, '08': 0, '09': 1, '10': 9
+    }
+    const val = map[xid.slice(-2)]
+    return { value: val, unit: '', status: 'normal' }
+  }
+
+  // 系统时间 / 平台信息 08000012 ~ 08000024
+  if (/^080000(1[2-9]|2[0-4])$/.test(xid)) {
+    const suffix = Number(xid.slice(-2))
+    const now = new Date()
+    if (suffix === 12) return { value: now.getFullYear(), unit: '', status: 'normal' }
+    if (suffix === 13) return { value: now.getMonth() + 1, unit: '', status: 'normal' }
+    if (suffix === 14) return { value: now.getDate(), unit: '', status: 'normal' }
+    if (suffix === 15) return { value: now.getHours(), unit: '', status: 'normal' }
+    if (suffix === 16) return { value: now.getMinutes(), unit: '', status: 'normal' }
+    if (suffix === 17) return { value: now.getSeconds(), unit: '', status: 'normal' }
+    if (suffix === 18) return { value: now.getDay(), unit: '', status: 'normal' }
+    if (suffix === 19) return { value: 12, unit: '条', status: 'normal' }
+    if (suffix === 20) return { value: 3, unit: '条', status: 'normal' }
+    if (suffix === 21) return { value: 1, unit: '个', status: 'normal' }
+    if (suffix === 22) return { value: 5, unit: '封', status: 'normal' }
+    if (suffix === 23) return { value: 28.5, unit: '元', status: 'normal' }
+    if (suffix === 24) return { value: rand(70, 90, 0), unit: '%', status: 'normal' }
+  }
+
+  // ============================================================
+  // 旧网络机房点表（1400/1401/1402...）保留给楼宇总览等旧配置使用
+  // ============================================================
+  if (xid === '14000106') return { value: 7, unit: '台', status: 'normal' }
+  if (xid === '14000107') return { value: 4, unit: '个', status: 'normal' }
+  if (xid === '14000108') return { value: 2, unit: '个', status: 'normal' }
+
+  // 扩展 UPS 主机（1409NNSS）映射到 1401 主机摘要点，便于复用 mock 规则
+  const extUpsMatch = xid.match(/^1409\d{2}(\d{2})$/)
+  const upsXid = extUpsMatch ? `140101${extUpsMatch[1]}` : xid
+
+  // 采集通讯状态（1=正常，0=告警）
+  if (['14010101', '14020101', '14030101', '14040100', '14050100'].includes(upsXid)) {
+    return { value: 1, unit: '', status: 'normal' }
+  }
+
+  // 机房环境安全：烟感、漏水（1=正常，0=报警）
+  if (xid === '14030102') return { value: 1, unit: '', status: 'normal' }
+  if (xid === '14030103') return { value: 1, unit: '', status: 'normal' }
+  if (xid === '14030104') return { value: 0, unit: '', status: 'alarm' }
+  if (xid === '14030105') return { value: 1, unit: '', status: 'normal' }
+
+  // UPS 主机模拟量 14010102 ~ 14010140 与状态位 14010201 ~ 14010287
+  if (/^140101\d{2}$/.test(upsXid)) {
+    const suffix = Number(upsXid.slice(-2))
+    if (suffix === 1) return { value: 1, unit: '', status: 'normal' }
+    if ([2, 3, 4, 12, 13, 14, 36, 37, 38].includes(suffix)) {
+      return { value: rand(220, 230, 1), unit: 'V', status: 'normal' }
+    }
+    if ([8, 18, 39].includes(suffix)) return { value: 50, unit: 'Hz', status: 'normal' }
+    if ([5, 6, 7, 15, 16, 17].includes(suffix)) {
+      return { value: rand(10, 20, 2), unit: 'A', status: 'normal' }
+    }
+    if ([31, 32].includes(suffix)) return { value: rand(1, 6, 2), unit: 'A', status: 'normal' }
+    if ([9, 10, 11].includes(suffix)) return { value: rand(0.95, 1, 3), unit: '', status: 'normal' }
+    if ([19, 20, 21].includes(suffix)) return { value: rand(3.2, 4.5, 2), unit: 'kVA', status: 'normal' }
+    if ([22, 23, 24].includes(suffix)) return { value: rand(2.8, 4, 2), unit: 'kW', status: 'normal' }
+    if ([25, 26, 27].includes(suffix)) return { value: rand(35, 65, 1), unit: '%', status: 'normal' }
+    if (suffix === 28) return { value: rand(22, 27, 1), unit: '°C', status: 'normal' }
+    if ([29, 30].includes(suffix)) return { value: rand(425, 440, 1), unit: 'V', status: 'normal' }
+    if (suffix === 33) return { value: rand(24, 29, 1), unit: '°C', status: 'normal' }
+    if (suffix === 34) return { value: rand(85, 120, 0), unit: 'min', status: 'normal' }
+    if (suffix === 35) return { value: rand(88, 99, 1), unit: '%', status: 'normal' }
+    if (suffix === 40) return { value: 1, unit: '', status: 'normal' }
+  }
+  if (/^140102\d{2}$/.test(xid)) {
+    const bit = Number(xid.slice(-2))
+    // 演示一条 UPS 状态位告警：23 号“风扇故障”
+    const alarm = bit === 23
+    return { value: alarm ? 0 : 1, unit: '', status: alarm ? 'alarm' : 'normal' }
+  }
+
+  // UPS 输出电量仪 14020101 ~ 14020130
+  if (/^140201\d{2}$/.test(xid)) {
+    const suffix = Number(xid.slice(-2))
+    if (suffix === 1) return { value: 1, unit: '', status: 'normal' }
+    if ([2, 3, 4].includes(suffix)) return { value: rand(220, 230, 1), unit: 'V', status: 'normal' }
+    if ([5, 6, 7].includes(suffix)) return { value: rand(375, 390, 1), unit: 'V', status: 'normal' }
+    if ([8, 9, 10].includes(suffix)) return { value: rand(15, 25, 2), unit: 'A', status: 'normal' }
+    if ([11, 12, 13].includes(suffix)) return { value: rand(3.5, 4.5, 2), unit: 'kW', status: 'normal' }
+    if (suffix === 14) return { value: rand(10.5, 13.5, 2), unit: 'kW', status: 'normal' }
+    if ([15, 16, 17].includes(suffix)) return { value: rand(0.8, 1.5, 2), unit: 'kvar', status: 'normal' }
+    if (suffix === 18) return { value: rand(2.5, 4, 2), unit: 'kvar', status: 'normal' }
+    if ([19, 20, 21].includes(suffix)) return { value: rand(0.94, 0.99, 3), unit: '', status: 'normal' }
+    if ([22, 23, 24].includes(suffix)) return { value: rand(4, 5, 2), unit: 'kVA', status: 'normal' }
+    if (suffix === 25) return { value: rand(12, 15, 2), unit: 'kVA', status: 'normal' }
+    if (suffix === 26) return { value: 50, unit: 'Hz', status: 'normal' }
+    if ([27, 28, 29, 30].includes(suffix)) return { value: rand(9000, 30000, 1), unit: suffix <= 28 ? 'kWh' : 'kvarh', status: 'normal' }
+  }
+
+  // 空调设备（1406NN01 运行状态；02 回风温度；03 送风温度；04 设定温度；05 回风湿度；06 告警）
+  if (/^1406\d{4}$/.test(xid)) {
+    const suffix = Number(xid.slice(-2))
+    if (suffix === 1) return { value: 1, unit: '', status: 'normal' }
+    if (suffix === 2) return { value: rand(25, 30, 1), unit: '°C', status: 'normal' }
+    if (suffix === 3) return { value: rand(15, 19, 1), unit: '°C', status: 'normal' }
+    if (suffix === 4) return { value: rand(22, 24, 1), unit: '°C', status: 'normal' }
+    if (suffix === 5) return { value: rand(45, 60, 1), unit: '%', status: 'normal' }
+    if (suffix === 6) return { value: 0, unit: '', status: 'normal' }
+  }
+
+  // 温湿度传感器（1407NN01 设备状态；02 温度；03 湿度）
+  if (/^1407\d{4}$/.test(xid)) {
+    const suffix = Number(xid.slice(-2))
+    if (suffix === 1) return { value: 1, unit: '', status: 'normal' }
+    if (suffix === 2) return { value: rand(21, 27, 1), unit: '°C', status: 'normal' }
+    if (suffix === 3) return { value: rand(40, 60, 1), unit: '%', status: 'normal' }
+  }
+
+  // 数据机房温湿度传感器（1412NN01 设备状态；02 温度；03 湿度）
+  if (/^1412\d{4}$/.test(xid)) {
+    const suffix = Number(xid.slice(-2))
+    if (suffix === 1) return { value: 1, unit: '', status: 'normal' }
+    if (suffix === 2) return { value: rand(22, 26, 1), unit: '°C', status: 'normal' }
+    if (suffix === 3) return { value: rand(45, 55, 1), unit: '%RH', status: 'normal' }
+  }
+  // 数据机房告警数量占位点（楼宇总览子系统卡片）
+  if (xid === '14129901') return { value: 0, unit: '个', status: 'normal' }
+
+  // 氢气传感器（1408NN01 设备状态；02 氢气浓度）
+  if (/^1408\d{4}$/.test(xid)) {
+    const suffix = Number(xid.slice(-2))
+    if (suffix === 1) return { value: 1, unit: '', status: 'normal' }
+    if (suffix === 2) return { value: rand(5, 30, 0), unit: 'ppm', status: 'normal' }
+  }
+
+  // 事件统计 14040101 ~ 14040110（旧点表，保留给楼宇总览等旧配置）
+  if (/^140401\d{2}$/.test(xid)) {
+    const map = {
+      '01': 1, '02': 0, '03': 1, '04': 1, '05': 0,
+      '06': 0, '07': 0, '08': 1, '09': 9, '10': 1
+    }
+    const suffix = xid.slice(-2)
+    if (map[suffix] != null) return { value: map[suffix], unit: '', status: 'normal' }
+  }
+
+  // 系统时间 + 采集平台统计 14050101 ~ 14050113
+  if (/^140501\d{2}$/.test(xid)) {
+    const suffix = Number(xid.slice(-2))
+    const now = new Date()
+    if (suffix === 1) return { value: now.getFullYear(), unit: '', status: 'normal' }
+    if (suffix === 2) return { value: now.getMonth() + 1, unit: '', status: 'normal' }
+    if (suffix === 3) return { value: now.getDate(), unit: '', status: 'normal' }
+    if (suffix === 4) return { value: now.getHours(), unit: '', status: 'normal' }
+    if (suffix === 5) return { value: now.getMinutes(), unit: '', status: 'normal' }
+    if (suffix === 6) return { value: now.getSeconds(), unit: '', status: 'normal' }
+    if (suffix === 7) return { value: now.getDay(), unit: '', status: 'normal' }
+    if (suffix === 8) return { value: 12, unit: '条', status: 'normal' }
+    if (suffix === 9) return { value: 3, unit: '条', status: 'normal' }
+    if (suffix === 10) return { value: 1, unit: '个', status: 'normal' }
+    if (suffix === 11) return { value: 5, unit: '封', status: 'normal' }
+    if (suffix === 12) return { value: 28.5, unit: '元', status: 'normal' }
+    if (suffix === 13) return { value: rand(70, 90, 0), unit: '%', status: 'normal' }
   }
 
   // 温度数据点 (xid 倒数第2位为2，或末尾为2表示温度；末尾为1表示湿度)
@@ -788,17 +1399,32 @@ function mockPointHistory(xid, range) {
   const minutes = range === '7d' ? 10080 : range === '30d' ? 43200 : 1440
   let base, amplitude
 
-  // 根据 xid 决定合理范围
-  if (xid.match(/^0[123]0224/))     { base = 24; amplitude = 3 }   // 温度
+  // 新子系统趋势数据
+  if (xid === '10000104')            { base = 880; amplitude = 60 }      // 楼宇总功率
+  else if (xid === '11000101')       { base = 24; amplitude = 2.5 }      // 公共区温度
+  else if (xid === '11000102')       { base = 52; amplitude = 5 }        // 公共区湿度
+  else if (xid === '11000103')       { base = 700; amplitude = 100 }     // 公共区 CO₂
+  else if (xid === '12000101')       { base = 1.05; amplitude = 0.08 }   // 蒸汽压力
+  else if (xid === '12000102')       { base = 185; amplitude = 8 }       // 蒸汽温度
+  else if (xid === '12000104')       { base = 130; amplitude = 20 }      // 燃气流量
+  else if (xid === '13000101')       { base = 32; amplitude = 6 }        // 照明功率
+  else if (xid === '14020114')       { base = 12; amplitude = 3 }        // 网络机房 UPS 输出有功功率（旧点表）
+  else if (xid === '08130113')       { base = 12; amplitude = 3 }        // 网络机房 UPS 输出总功率（新点表）
+  else if (/^1412\d{2}02$/.test(xid)) { base = 24; amplitude = 2 }       // 数据机房温度
+  else if (/^1412\d{2}03$/.test(xid)) { base = 50; amplitude = 5 }       // 数据机房湿度
+  // 原有动环数据
+  else if (xid.match(/^0[123]0224/))     { base = 24; amplitude = 3 }   // 温度
   else if (xid.match(/^0[123]0224/)) { base = 50; amplitude = 5 }  // 湿度
   else if (xid.match(/^04050[246]/)) { base = 45; amplitude = 10 } // UPS 负载率
   else if (xid.match(/^04060[1357]/)) { base = 140; amplitude = 15 } // 功率
   else                               { base = 50; amplitude = 10 }
 
+  const decimals = xid === '12000101' ? 2 : xid === '14020114' || xid === '08130113' ? 2 : xid === '11000103' ? 0 : (range === '7d' ? 0 : 1)
+
   return {
     xid,
     range,
-    points: genTrend(minutes, base, amplitude, range === '7d' ? 0 : 1)
+    points: genTrend(minutes, base, amplitude, decimals)
   }
 }
 

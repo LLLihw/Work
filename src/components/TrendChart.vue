@@ -70,6 +70,14 @@ const props = defineProps({
   secondaryMax: {
     type: Number,
     default: undefined
+  },
+  splitNumber: {
+    type: Number,
+    default: undefined
+  },
+  interval: {
+    type: Number,
+    default: undefined
   }
 })
 
@@ -107,8 +115,8 @@ function buildOption() {
         axisLabel: { color: '#557799', fontSize: 10, interval: Math.max(1, Math.floor(timeData.length / 8)) }
       },
       yAxis: {
-        type: 'value', min: props.min, max: props.max,
-        axisLabel: { color: '#557799', fontSize: 10, formatter: `{value} ${props.unit}` },
+        type: 'value', min: props.min, max: props.max, splitNumber: props.splitNumber, interval: props.interval,
+        axisLabel: { color: '#557799', fontSize: 10, formatter: `{value} ${props.unit}`, hideOverlap: true },
         splitLine: { lineStyle: { color: 'rgba(0,150,255,0.08)' } }
       },
       series: props.seriesList.map((s, i) => ({
@@ -166,10 +174,13 @@ function buildOption() {
     type: 'value',
     min: props.min,
     max: props.max,
+    splitNumber: props.splitNumber,
+    interval: props.interval,
     axisLabel: {
       color: '#557799',
       fontSize: 10,
-      formatter: `{value} ${props.unit}`
+      formatter: `{value} ${props.unit}`,
+      hideOverlap: true
     },
     splitLine: { lineStyle: { color: 'rgba(0,150,255,0.08)' } }
   }]
@@ -197,7 +208,8 @@ function buildOption() {
       axisLabel: {
         color: '#557799',
         fontSize: 10,
-        formatter: `{value} ${props.secondaryUnit}`
+        formatter: `{value} ${props.secondaryUnit}`,
+        hideOverlap: true
       },
       splitLine: { show: false }
     })

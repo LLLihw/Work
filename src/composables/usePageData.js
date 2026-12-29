@@ -1,5 +1,6 @@
 import { ref, computed, onMounted, onUnmounted, watch, isRef, toValue } from 'vue'
-import { getPageConfig, collectXids } from '../config/pageBindings.js'
+import { getPageConfig } from '../config/registry.js'
+import { getConfigRevision } from '../config/appConfig.js'
 import { fetchPointValues, fetchPointHistory, fetchActiveAlarms, fetchDailyAlarmCount } from '../api/index.js'
 import { useRefreshInterval } from './useRefresh.js'
 
@@ -111,6 +112,7 @@ export function usePageData(pageCodeOrRef) {
 
       for (const sec of cfg.sections) {
         for (const b of sec.bindings) {
+          if (b._hidden) continue
           if (b.xid && !b.xid.startsWith('_') && b.widget !== 'trend-chart') {
             if (!realtimeXids.includes(b.xid)) realtimeXids.push(b.xid)
           }
@@ -119,13 +121,17 @@ export function usePageData(pageCodeOrRef) {
         }
       }
 
-      // 从告警 section 中提取 refXid 用于区域过滤
+      // 从告警 section 中提取 refXid / refXids 用于区域或子系统过滤
       let alarmRefXid = null
       for (const sec of cfg.sections) {
         const alarmB = sec.bindings.find(b => b.xid === '_active_alarms_')
-        if (alarmB?.config?.refXid) {
-          alarmRefXid = alarmB.config.refXid
-          break
+        if (alarmB?.config) {
+          if (Array.isArray(alarmB.config.refXids) && alarmB.config.refXids.length > 0) {
+            alarmRefXid = alarmB.config.refXids
+          } else if (alarmB.config.refXid) {
+            alarmRefXid = alarmB.config.refXid
+          }
+          if (alarmRefXid != null) break
         }
       }
 
@@ -162,6 +168,7 @@ export function usePageData(pageCodeOrRef) {
       const sections = JSON.parse(JSON.stringify(cfg.sections))
       for (const sec of sections) {
         for (const b of sec.bindings) {
+          if (b._hidden) continue
           if (b.xid && !b.xid.startsWith('_')) {
             const val = valuesMap[b.xid]
             if (val) {
@@ -227,6 +234,9 @@ export function usePageData(pageCodeOrRef) {
     watch(() => toValue(pageCodeOrRef), () => startRefresh())
   }
 
+  // 配置保存后（appConfig revision 变化）立即重新加载页面配置与数据
+  watch(() => getConfigRevision(), () => startRefresh())
+
   // ---- zone 分组 ----
   const zones = computed(() => {
     const groups = { left: [], center: [], right: [] }
@@ -239,6 +249,12 @@ export function usePageData(pageCodeOrRef) {
     return groups
   })
 
+  /** 仅刷新页面数据（控制指令下发后立即拉取最新状态，不重置加载态） */
+  async function refresh() {
+    if (!page.value) return
+    await loadData()
+  }
+
   return {
     page,
     sections: enrichedSections,
@@ -246,5 +262,6 @@ export function usePageData(pageCodeOrRef) {
     loading,
     error,
     alarmData,
+    refresh,
   }
 }

@@ -55,7 +55,7 @@ const fontSize = computed(() => props.size * 0.18)
         stroke-linecap="round"
         :stroke-dasharray="circumference"
         :stroke-dashoffset="dashOffset"
-        transform="rotate(-90, center, center)"
+        :transform="`rotate(-90 ${center} ${center})`"
         style="transition: stroke-dashoffset 0.6s ease, stroke 0.4s ease;"
         :style="{ filter: `drop-shadow(0 0 6px ${currentColor})` }"
       />

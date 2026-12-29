@@ -1,7 +1,22 @@
 {
   "port": 3000,
-  "apiBase": "http://197.190.3.1:8888/public",
+  "apiBase": "http://127.0.0.1:8888/public",
+  "apiKey": "9b179e533fd958a9d3182f7708650212",
   "refreshInterval": 10000,
-  "mock": false
+  "mock": true,
+  "users": {
+    "admin": {
+      "password": "123456",
+      "role": "admin"
+    },
+    "guest": {
+      "password": "123456",
+      "role": "guest"
+    },
+    "sysadmin": {
+      "password": "123456",
+      "role": "sysadmin"
+    }
+  },
+  "bindings": {}
 }
-

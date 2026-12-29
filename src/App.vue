@@ -1,11 +1,26 @@
 <script setup>
+import { computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import TopHeader from './components/TopHeader.vue'
+import { startSessionHeartbeat, stopSessionHeartbeat, isLoggedIn } from './store/auth'
+
+const route = useRoute()
+const isPublicPage = computed(() => !!route.meta.public)
+
+watch(
+  () => [isPublicPage.value, isLoggedIn()],
+  () => {
+    if (!isPublicPage.value && isLoggedIn()) startSessionHeartbeat()
+    else stopSessionHeartbeat()
+  },
+  { immediate: true }
+)
 </script>
 
 <template>
   <div class="app-wrapper">
-    <TopHeader />
-    <main class="app-main">
+    <TopHeader v-if="!isPublicPage" />
+    <main :class="['app-main', { 'app-main-public': isPublicPage }]">
       <router-view />
     </main>
   </div>
@@ -28,5 +43,11 @@ import TopHeader from './components/TopHeader.vue'
   overflow: hidden;
   position: relative;
   z-index: 1;
+}
+.app-main-public {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
 }
 </style>

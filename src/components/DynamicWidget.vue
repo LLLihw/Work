@@ -7,6 +7,19 @@ import SensorRow from './SensorRow.vue'
 import TrendChart from './TrendChart.vue'
 import StatusBadge from './StatusBadge.vue'
 import AlarmList from './AlarmList.vue'
+import AhuCard from './AhuCard.vue'
+import BoilerCard from './BoilerCard.vue'
+import LightingCard from './LightingCard.vue'
+import SubsystemCard from './SubsystemCard.vue'
+import BoolStatusCard from './BoolStatusCard.vue'
+import NetworkUpsCard from './NetworkUpsCard.vue'
+import NetworkMeterCard from './NetworkMeterCard.vue'
+import NetworkAcCard from './NetworkAcCard.vue'
+import NetworkThCard from './NetworkThCard.vue'
+import NetworkH2Card from './NetworkH2Card.vue'
+import NetworkEventCard from './NetworkEventCard.vue'
+import NetworkPlatformCard from './NetworkPlatformCard.vue'
+import DataRoomSummaryCard from './DataRoomSummaryCard.vue'
 
 /**
  * 配置驱动的动态组件渲染器
@@ -18,7 +31,9 @@ const props = defineProps({
   binding: { type: Object, required: true },
   alarmData: { type: Array, default: null },  // 告警列表（alarm-list 用）
   sectionBindings: { type: Array, default: null }, // 同区块的其他 binding（关联组件用）
+  allBindings: { type: Array, default: () => [] }, // 页面所有可见 binding（跨区块汇总组件用）
 })
+const emit = defineEmits(['refresh'])
 
 // ===== 状态计算 =====
 function computeStatus(value, binding) {
@@ -36,7 +51,7 @@ const metricProps = computed(() => {
   const b = props.binding
   return {
     label: b.label || b._label || '',
-    value: fmtVal(b._value, 2),
+    value: fmtVal(b._value, (b.config && b.config.decimals) ?? 2),
     unit: b._unit || b.unit || '',
     status: b._status || computeStatus(b._value, b),
     size: (b.config && b.config.size) || 'default',
@@ -98,6 +113,8 @@ const trendProps = computed(() => {
     height: cfg.height || '160px',
     min: cfg.min,
     max: cfg.max,
+    splitNumber: cfg.splitNumber,
+    interval: cfg.interval,
     showArea: cfg.showArea !== false,
     showLegend: cfg.showLegend !== false,
     secondaryData: b._secondaryHistory
@@ -327,6 +344,29 @@ function acModes(b) {
       </div>
     </div>
   </div>
+
+  <!-- ahu-card: 公共区暖通空调机组 -->
+  <AhuCard v-else-if="binding.widget === 'ahu-card'" :binding="binding" @refresh="emit('refresh')" />
+
+  <!-- boiler-card: 蒸汽锅炉 -->
+  <BoilerCard v-else-if="binding.widget === 'boiler-card'" :binding="binding" />
+
+  <!-- lighting-card: 智能照明回路 -->
+  <LightingCard v-else-if="binding.widget === 'lighting-card'" :binding="binding" />
+
+  <!-- subsystem-card: 楼宇总览-子系统卡片 -->
+  <SubsystemCard v-else-if="binding.widget === 'subsystem-card'" :binding="binding" />
+
+  <!-- 网络机房动环系统 -->
+  <BoolStatusCard v-else-if="binding.widget === 'bool-status-card'" :binding="binding" />
+  <NetworkUpsCard v-else-if="binding.widget === 'network-ups-card'" :binding="binding" />
+  <NetworkAcCard v-else-if="binding.widget === 'network-ac-card'" :binding="binding" />
+  <NetworkThCard v-else-if="binding.widget === 'network-th-card'" :binding="binding" />
+  <NetworkH2Card v-else-if="binding.widget === 'network-h2-card'" :binding="binding" />
+  <NetworkMeterCard v-else-if="binding.widget === 'network-meter-card'" :binding="binding" />
+  <NetworkEventCard v-else-if="binding.widget === 'network-event-card'" :binding="binding" />
+  <NetworkPlatformCard v-else-if="binding.widget === 'network-platform-card'" :binding="binding" />
+  <DataRoomSummaryCard v-else-if="binding.widget === 'datacenter-summary-card'" :binding="binding" :all-bindings="allBindings || []" />
 
   <!-- fallback: 无匹配组件 -->
   <div v-else class="widget-unknown text-sm text-muted">

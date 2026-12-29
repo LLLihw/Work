@@ -27,3 +27,10 @@ server.embed.cjs
 
 /resources
 *.exe
+
+# 本地预览截图（开发验证用）
+/preview-shots
+
+# 运行时生成的外部配置与会话密钥
+/config.json
+.session-secret
