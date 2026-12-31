@@ -1,24 +1,37 @@
 /**
  * 蒸汽锅炉系统
  *
- * 说明：xid 为演示阶段的占位编码，接入真实数据时替换为后端数据点即可。
+ * 监控点位对应《Modbus RTU_TCP_全量数据点》点表：
+ *   设备 1#：04140101 ~ 04140153
+ *   设备 2#：04140201 ~ 04140253
+ * 页面展示主要实时指标：蒸汽压力、排烟温度、冷凝器排烟温度、
+ * 给水泵频率反馈/给定频率、燃烧控制器启停、锅炉系统故障报警。
  */
-const boilerUnits = Array.from({ length: 2 }, (_, i) => {
-  const no = String(i + 1).padStart(2, '0')
-  const prefix = `1201${no}`
+function makeBoilerXids(seq) {
+  const no = String(seq).padStart(2, '0')
+  const prefix = `0414${no}`
   return {
-    xid: `${prefix}01`, // 运行状态
-    widget: 'boiler-card',
-    label: `蒸汽锅炉-${i + 1}#`,
-    group: 'boiler',
+    xid: `${prefix}25`, // 锅炉系统启停状态
     config: {
-      pressureXid: `${prefix}02`,
-      tempXid: `${prefix}03`,
-      waterLevelXid: `${prefix}04`,
-      burnerXid: `${prefix}05`,
-      gasFlowXid: `${prefix}06`,
-      alarmXid: `${prefix}07`,
+      pressureXid: `${prefix}49`,        // 蒸汽压力
+      flueTempXid: `${prefix}50`,        // 排烟温度
+      condenserTempXid: `${prefix}51`,   // 冷凝器排烟温度
+      pumpFreqXid: `${prefix}52`,        // 给水泵频率反馈
+      pumpSetFreqXid: `${prefix}53`,     // 给水泵给定频率
+      burnerXid: `${prefix}23`,          // 燃烧控制器启停
+      alarmXid: `${prefix}24`,           // 锅炉系统故障报警
     },
+  }
+}
+
+const boilerUnits = Array.from({ length: 2 }, (_, index) => {
+  const made = makeBoilerXids(index + 1)
+  return {
+    xid: made.xid,
+    widget: 'boiler-card',
+    label: `蒸汽锅炉-${index + 1}#`,
+    group: 'boiler',
+    config: made.config,
   }
 })
 
@@ -38,22 +51,22 @@ export default {
           layout: 'grid',
           gridCols: 2,
           bindings: [
-            { xid: '12000101', widget: 'metric-card', label: '蒸汽总管压力', unit: 'MPa', warningThreshold: 1.15, alarmThreshold: 1.25, config: { size: 'small' } },
-            { xid: '12000102', widget: 'metric-card', label: '蒸汽温度', unit: '°C', warningThreshold: 195, alarmThreshold: 205, config: { size: 'small' } },
-            { xid: '12000103', widget: 'metric-card', label: '给水温度', unit: '°C', warningThreshold: 105, alarmThreshold: 110, config: { size: 'small' } },
-            { xid: '12000104', widget: 'metric-card', label: '燃气流量', unit: 'Nm³/h', config: { size: 'small' } },
+            { xid: '04140149', widget: 'metric-card', label: '1# 蒸汽压力', unit: 'MPa', warningThreshold: 1.15, alarmThreshold: 1.25, config: { size: 'small', decimals: 2 } },
+            { xid: '04140249', widget: 'metric-card', label: '2# 蒸汽压力', unit: 'MPa', warningThreshold: 1.15, alarmThreshold: 1.25, config: { size: 'small', decimals: 2 } },
+            { xid: '04140150', widget: 'metric-card', label: '1# 排烟温度', unit: '°C', config: { size: 'small', decimals: 1 } },
+            { xid: '04140250', widget: 'metric-card', label: '2# 排烟温度', unit: '°C', config: { size: 'small', decimals: 1 } },
           ],
         },
         {
           code: 'boiler-trend',
-          name: '24h 蒸汽压力与温度趋势',
+          name: '24h 蒸汽压力趋势',
           zone: 'left',
           sort: 2,
-          layout: 'trend-dual',
+          layout: 'trend-multi',
           flex: true,
           bindings: [
-            { xid: '12000101', widget: 'trend-chart', label: '蒸汽压力', series: '蒸汽压力', group: 'boiler-steam', color: '#ff9800', config: { unit: 'MPa', min: 0.8, max: 1.4, height: '100%' } },
-            { xid: '12000102', widget: 'trend-chart', label: '蒸汽温度', series: '蒸汽温度', group: 'boiler-steam', color: '#5dade2', config: { unit: '°C', min: 150, max: 220, height: '100%' } },
+            { xid: '04140149', widget: 'trend-chart', label: '1# 蒸汽压力', series: '1# 蒸汽压力', group: 'boiler-pressure', color: '#ff9800', config: { unit: 'MPa', min: 0.8, max: 1.4, height: '100%' } },
+            { xid: '04140249', widget: 'trend-chart', label: '2# 蒸汽压力', series: '2# 蒸汽压力', group: 'boiler-pressure', color: '#5dade2', config: { unit: 'MPa', min: 0.8, max: 1.4, height: '100%' } },
           ],
         },
         {
@@ -72,52 +85,38 @@ export default {
             labelPrefix: '蒸汽锅炉-',
             labelSuffix: '#',
             makeXids(seq) {
-              const no = String(seq).padStart(2, '0')
-              const prefix = `1201${no}`
-              return {
-                xid: `${prefix}01`,
-                config: {
-                  pressureXid: `${prefix}02`,
-                  tempXid: `${prefix}03`,
-                  waterLevelXid: `${prefix}04`,
-                  burnerXid: `${prefix}05`,
-                  gasFlowXid: `${prefix}06`,
-                  alarmXid: `${prefix}07`,
-                },
-              }
+              return makeBoilerXids(seq)
             },
             extractSeq(device) {
-              const m = /^1201(\d{2})01$/.exec(device?.xid || '')
+              const m = /^0414(\d{2})25$/.exec(device?.xid || '')
               return m ? Number(m[1]) : 0
             },
           },
         },
         {
-          code: 'boiler-gas-trend',
-          name: '24h 燃气流量趋势',
+          code: 'boiler-flue-trend',
+          name: '24h 排烟温度趋势',
           zone: 'center',
           sort: 2,
           layout: 'trend-multi',
           flex: true,
           bindings: [
-            { xid: '12000104', widget: 'trend-chart', label: '燃气流量', series: '燃气流量', group: 'boiler-gas', color: '#ffb74d', config: { unit: 'Nm³/h', min: 0, height: '100%' } },
+            { xid: '04140150', widget: 'trend-chart', label: '1# 排烟温度', series: '1# 排烟温度', group: 'boiler-flue', color: '#ffb74d', config: { unit: '°C', min: 100, max: 250, height: '100%' } },
+            { xid: '04140250', widget: 'trend-chart', label: '2# 排烟温度', series: '2# 排烟温度', group: 'boiler-flue', color: '#00e676', config: { unit: '°C', min: 100, max: 250, height: '100%' } },
           ],
         },
         {
-          code: 'boiler-efficiency',
-          name: '能效指标',
+          code: 'boiler-pump',
+          name: '给水泵频率',
           zone: 'right',
           sort: 1,
           bindings: [
             {
-              xid: '12000107', widget: 'gauge-panel', label: '锅炉热效率', unit: '%',
+              xid: '04140152', widget: 'gauge-panel', label: '1# 给水泵频率反馈', unit: 'Hz',
               config: {
-                max: 100, size: 130, decimals: 1,
-                // 能效越高越好，与负载率类指标方向相反
+                max: 50, size: 130, decimals: 1,
                 colorStops: [
-                  { pct: 0, color: '#ff3d4f' },
-                  { pct: 70, color: '#ffc107' },
-                  { pct: 85, color: '#00e676' },
+                  { pct: 0, color: '#00d4ff' },
                 ],
               },
             },

@@ -965,42 +965,28 @@ function mockPointValue(xid) {
     }
   }
 
-  // 蒸汽锅炉系统 —— 汇总点
-  if (xid === '12000101') {
-    const v = rand(0.95, 1.2, 2)
-    return { value: v, unit: 'MPa', status: v >= 1.25 ? 'alarm' : v >= 1.15 ? 'warning' : 'normal' }
-  }
-  if (xid === '12000102') {
-    const v = rand(175, 200, 1)
-    return { value: v, unit: '°C', status: v >= 205 ? 'alarm' : v >= 195 ? 'warning' : 'normal' }
-  }
-  if (xid === '12000103') {
-    const v = rand(88, 108, 1)
-    return { value: v, unit: '°C', status: v >= 110 ? 'alarm' : v >= 105 ? 'warning' : 'normal' }
-  }
-  if (xid === '12000104') return { value: rand(90, 170, 1), unit: 'Nm³/h', status: 'normal' }
-  if (xid === '12000105') return { value: 1, unit: '个', status: 'warning' }
-  if (xid === '12000106') return { value: 2, unit: '台', status: 'normal' }
-  if (xid === '12000107') return { value: rand(88, 94, 1), unit: '%', status: 'normal' }
-
-  // 蒸汽锅炉系统 —— 锅炉机组 1201NNSS
-  if (/^1201\d{2}0[1-7]$/.test(xid)) {
+  // 蒸汽锅炉系统 —— 新点表 0414NNSS（Modbus RTU_TCP 全量点表）
+  if (/^0414\d{4}$/.test(xid)) {
     const suffix = parseInt(xid.slice(-2))
-    if (suffix === 1) return { value: Math.random() > 0.1 ? 1 : 0, unit: '', status: 'normal' }
-    if (suffix === 2) {
-      // 1#锅炉压力偏高，和演示告警数据保持一致
-      if (xid === '12010102') return { value: 1.22, unit: 'MPa', status: 'warning' }
-      const v = rand(0.9, 1.22, 2)
-      return { value: v, unit: 'MPa', status: v >= 1.25 ? 'alarm' : v >= 1.15 ? 'warning' : 'normal' }
-    }
-    if (suffix === 3) return { value: rand(175, 198, 1), unit: '°C', status: 'normal' }
-    if (suffix === 4) return { value: rand(45, 75, 0), unit: '%', status: 'normal' }
-    if (suffix === 5) return { value: Math.random() > 0.1 ? 1 : 0, unit: '', status: 'normal' }
-    if (suffix === 6) return { value: rand(90, 170, 1), unit: 'Nm³/h', status: 'normal' }
-    if (suffix === 7) {
-      const alarm = xid === '12010107'
+    if (suffix === 2) return { value: 1, unit: '', status: 'normal' } // 给水泵运行信号
+    if (suffix === 23) return { value: 1, unit: '', status: 'normal' } // 燃烧控制器启停
+    if (suffix === 24) {
+      // 1#锅炉系统故障报警，与其他演示告警保持一致
+      const alarm = xid === '04140124'
       return { value: alarm ? 1 : 0, unit: '', status: alarm ? 'alarm' : 'normal' }
     }
+    if (suffix === 25) return { value: 1, unit: '', status: 'normal' } // 锅炉系统启停状态
+    if (suffix === 46) return { value: 1.15, unit: 'MPa', status: 'normal' } // 蒸汽压力设定
+    if (suffix === 49) {
+      if (xid === '04140149') return { value: 1.22, unit: 'MPa', status: 'warning' }
+      const v = rand(0.95, 1.2, 2)
+      return { value: v, unit: 'MPa', status: v >= 1.25 ? 'alarm' : v >= 1.15 ? 'warning' : 'normal' }
+    }
+    if (suffix === 50) return { value: rand(150, 190, 1), unit: '°C', status: 'normal' } // 排烟温度
+    if (suffix === 51) return { value: rand(70, 100, 1), unit: '°C', status: 'normal' } // 冷凝器排烟温度
+    if (suffix === 52) return { value: rand(35, 48, 1), unit: 'Hz', status: 'normal' } // 给水泵频率反馈
+    if (suffix === 53) return { value: 45.0, unit: 'Hz', status: 'normal' } // 给水泵给定频率
+    return { value: 0, unit: '', status: 'normal' }
   }
 
   // 智能照明系统 —— 汇总点
@@ -1404,9 +1390,8 @@ function mockPointHistory(xid, range) {
   else if (xid === '11000101')       { base = 24; amplitude = 2.5 }      // 公共区温度
   else if (xid === '11000102')       { base = 52; amplitude = 5 }        // 公共区湿度
   else if (xid === '11000103')       { base = 700; amplitude = 100 }     // 公共区 CO₂
-  else if (xid === '12000101')       { base = 1.05; amplitude = 0.08 }   // 蒸汽压力
-  else if (xid === '12000102')       { base = 185; amplitude = 8 }       // 蒸汽温度
-  else if (xid === '12000104')       { base = 130; amplitude = 20 }      // 燃气流量
+  else if (/^0414\d{2}49$/.test(xid)) { base = 1.05; amplitude = 0.08 }  // 蒸汽锅炉蒸汽压力
+  else if (/^0414\d{2}50$/.test(xid)) { base = 170; amplitude = 15 }     // 蒸汽锅炉排烟温度
   else if (xid === '13000101')       { base = 32; amplitude = 6 }        // 照明功率
   else if (xid === '14020114')       { base = 12; amplitude = 3 }        // 网络机房 UPS 输出有功功率（旧点表）
   else if (xid === '08130113')       { base = 12; amplitude = 3 }        // 网络机房 UPS 输出总功率（新点表）
@@ -1419,7 +1404,7 @@ function mockPointHistory(xid, range) {
   else if (xid.match(/^04060[1357]/)) { base = 140; amplitude = 15 } // 功率
   else                               { base = 50; amplitude = 10 }
 
-  const decimals = xid === '12000101' ? 2 : xid === '14020114' || xid === '08130113' ? 2 : xid === '11000103' ? 0 : (range === '7d' ? 0 : 1)
+  const decimals = /^0414\d{2}49$/.test(xid) ? 2 : xid === '14020114' || xid === '08130113' ? 2 : xid === '11000103' ? 0 : (range === '7d' ? 0 : 1)
 
   return {
     xid,

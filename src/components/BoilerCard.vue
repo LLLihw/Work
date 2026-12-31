@@ -7,20 +7,25 @@ const props = defineProps({
   binding: { type: Object, required: true },
 })
 
+const offline = computed(() => props.binding._value == null || props.binding._status === 'offline')
 const running = computed(() => Number(props.binding._value) > 0)
 const burner = computed(() => Number(props.binding._burnerValue) > 0)
 const alarm = computed(() => Number(props.binding._alarmValue) > 0)
-const level = computed(() => Math.min(100, Math.max(0, Number(props.binding._waterLevelValue) || 0)))
+// 给水泵频率反馈为 0~50Hz 模拟量，按 50Hz 换算进度条
+const pumpLevel = computed(() => {
+  const freq = Number(props.binding._pumpFreqValue) || 0
+  return Math.min(100, Math.max(0, (freq / 50) * 100))
+})
 </script>
 
 <template>
-  <div :class="['boiler-card', running ? 'is-on' : 'is-off', { 'has-alarm': alarm }]">
+  <div :class="['boiler-card', running ? 'is-on' : (offline ? 'is-off' : 'is-stopped'), { 'has-alarm': alarm }]">
     <div class="dc-hd">
       <span class="dc-icon">炉</span>
       <span class="dc-name">{{ binding.label }}</span>
       <span class="dc-tags">
         <StatusBadge :status="alarm ? 'alarm' : 'normal'" :text="alarm ? '告警' : '正常'" size="small" />
-        <StatusBadge :status="running ? 'running' : 'offline'" :text="running ? '运行' : '停机'" size="small" />
+        <StatusBadge :status="running ? 'running' : 'offline'" :text="running ? '运行' : (offline ? '离线' : '停机')" size="small" />
       </span>
     </div>
     <div class="dc-grid">
@@ -29,25 +34,25 @@ const level = computed(() => Math.min(100, Math.max(0, Number(props.binding._wat
         <span class="dc-value">{{ fmtVal(binding._pressureValue, 2, ' MPa') }}</span>
       </div>
       <div class="dc-item">
-        <span class="dc-label">蒸汽温度</span>
-        <span class="dc-value">{{ fmtVal(binding._tempValue, 1, '°C') }}</span>
+        <span class="dc-label">排烟温度</span>
+        <span class="dc-value">{{ fmtVal(binding._flueTempValue, 1, '°C') }}</span>
       </div>
       <div class="dc-item">
-        <span class="dc-label">燃气流量</span>
-        <span class="dc-value">{{ fmtVal(binding._gasFlowValue, 1, ' Nm³/h') }}</span>
+        <span class="dc-label">冷凝器排烟温度</span>
+        <span class="dc-value">{{ fmtVal(binding._condenserTempValue, 1, '°C') }}</span>
       </div>
       <div class="dc-item">
         <span class="dc-label">燃烧器</span>
         <span :class="['dc-value', burner ? 'status-normal' : 'status-offline']">{{ burner ? '运行' : '停止' }}</span>
       </div>
     </div>
-    <div class="dc-level">
+    <div class="dc-level" title="给水泵频率（反馈 / 给定）">
       <div class="dc-level-hd">
-        <span>汽包水位</span>
-        <span class="dc-level-val">{{ fmtVal(binding._waterLevelValue, 0, '%') }}</span>
+        <span>给水泵频率</span>
+        <span class="dc-level-val">{{ fmtVal(binding._pumpFreqValue, 1, ' Hz') }} / {{ fmtVal(binding._pumpSetFreqValue, 1, ' Hz') }}</span>
       </div>
       <div class="dc-level-bar">
-        <div class="dc-level-fill" :style="{ width: level + '%' }"></div>
+        <div class="dc-level-fill" :style="{ width: pumpLevel + '%' }"></div>
       </div>
     </div>
   </div>
@@ -70,6 +75,7 @@ const level = computed(() => Math.min(100, Math.max(0, Number(props.binding._wat
 }
 .boiler-card > * + * { margin-top: 10px; }
 .boiler-card.is-on { border-left: 3px solid var(--color-orange); }
+.boiler-card.is-stopped { border-left: 3px solid #8a94a6; }
 .boiler-card.is-off { border-left: 3px solid #666; opacity: 0.7; }
 .boiler-card.has-alarm { border-color: rgba(255, 61, 79, 0.5); }
 .dc-hd {

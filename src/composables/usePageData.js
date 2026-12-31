@@ -190,11 +190,12 @@ export function usePageData(pageCodeOrRef) {
             for (const [key, subXid] of Object.entries(b.config)) {
               if (key.endsWith('Xid') && typeof subXid === 'string' && !subXid.startsWith('_')) {
                 const subVal = valuesMap[subXid]
-                const propKey = '_' + key.replace(/Xid$/, 'Value')
+                const field = key.slice(0, -3)
+                const propKey = '_' + field + 'Value'
                 if (subVal) {
                   b[propKey] = subVal.value
-                  b['_' + key.replace(/Xid$/, 'Unit')] = subVal.unit || ''
-                  b['_' + key.replace(/Xid$/, 'Status')] = subVal.status || 'normal'
+                  b['_' + field + 'Unit'] = subVal.unit || ''
+                  b['_' + field + 'Status'] = subVal.status || 'normal'
                 }
               }
             }

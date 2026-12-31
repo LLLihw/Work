@@ -15,9 +15,9 @@ const SUMMARY = {
     alarmCountXid: '11000106',
   },
   boiler: {
-    metricLabel: '蒸汽压力', metricXid: '12000101', metricUnit: 'MPa', metricDecimals: 2,
-    metric2Label: '燃气流量', metric2Xid: '12000104', metric2Unit: 'Nm³/h', metric2Decimals: 1,
-    alarmCountXid: '12000105',
+    metricLabel: '1# 蒸汽压力', metricXid: '04140149', metricUnit: 'MPa', metricDecimals: 2,
+    metric2Label: '2# 蒸汽压力', metric2Xid: '04140249', metric2Unit: 'MPa', metric2Decimals: 2,
+    alarmCountXid: '04140124',
   },
   lighting: {
     metricLabel: '照明总功率', metricXid: '13000101', metricUnit: 'kW', metricDecimals: 1,
